@@ -1,8 +1,7 @@
 from app.models.enums import QuestionType
 
 from typing import Annotated, Literal, Union
-from pydantic import BaseModel, Field
-
+from pydantic import BaseModel, ConfigDict, Field
 
 class OptionCreate(BaseModel):
     value: str
@@ -75,6 +74,97 @@ QuestionCreate = Annotated[
     Field(discriminator="type")
 ]
 
-class ResponseQuestions(BaseModel):
+
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Вложенные элементы ---
+
+class AnswerOptionResponse(ORMModel):
     id: int
-    question: QuestionCreate
+    value: str
+    is_correct: bool
+
+
+class MatchingItemResponse(ORMModel):
+    id: int
+    value: str
+
+
+class MatchingPairResponse(ORMModel):
+    id: int
+    left_item_id: int
+    right_item_id: int
+
+
+class OrderingItemResponse(ORMModel):
+    id: int
+    value: str
+    correct_position: int
+
+
+class TaskParameterResponse(ORMModel):
+    id: int
+    name: str
+    min_value: float | None
+    max_value: float | None
+
+
+class ParameterizedTaskDataResponse(ORMModel):
+    id: int
+    template: str
+    answer_formula: str
+    parameters: list[TaskParameterResponse]
+
+
+# --- Полные ответы по типам вопросов ---
+
+class QuestionShortResponse(ORMModel):
+    """Короткий ответ для списка всех вопросов (get_all_questions)."""
+    id: int
+    text: str | None
+    type: QuestionType
+
+
+class ChoiceQuestionResponse(ORMModel):
+    id: int
+    text: str | None
+    type: Literal["single_choice", "multiple_choice", "text_input"]
+    answer_options: list[AnswerOptionResponse]
+
+
+class MatchingQuestionResponse(ORMModel):
+    id: int
+    text: str | None
+    type: Literal["matching"]
+    left_items: list[MatchingItemResponse]
+    right_items: list[MatchingItemResponse]
+    pairs: list[MatchingPairResponse]
+
+
+class OrderingQuestionResponse(ORMModel):
+    id: int
+    text: str | None
+    type: Literal["ordering"]
+    ordering_items: list[OrderingItemResponse]
+
+
+class ParameterizedQuestionResponse(ORMModel):
+    id: int
+    text: str | None
+    type: Literal["parameterized_task"]
+    parameterized_task: ParameterizedTaskDataResponse | None
+
+
+QuestionResponse = Annotated[
+    Union[
+        ChoiceQuestionResponse,
+        MatchingQuestionResponse,
+        OrderingQuestionResponse,
+        ParameterizedQuestionResponse,
+    ],
+    Field(discriminator="type"),
+]

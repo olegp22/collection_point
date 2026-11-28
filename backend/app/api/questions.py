@@ -3,13 +3,19 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.db.session import get_db
-from app.schemas.questions import ResponseQuestions, QuestionCreate
-from app.crud.questions import create_question
-
+from app.crud.questions.create_questions import create_question
+from app.crud.questions.get_questions import get_question_by_id
+from app.crud.questions.update_questions import update_question_by_id
+from app import models
+from app.schemas.questions import (
+    QuestionCreate,
+    QuestionResponse,
+    QuestionShortResponse,
+)
 questions_router = APIRouter(prefix="/questions", tags=["Questions"])
 
-@questions_router.post("/create_questoin")
-async def create_question_фзш(question: QuestionCreate,
+@questions_router.post("/create_questoin", response_model=QuestionResponse)
+async def create_question_api(question: QuestionCreate,
                           current_user = Depends(get_current_user),
                           db: Session = Depends(get_db)):
     if current_user.role != "admin":
@@ -19,3 +25,45 @@ async def create_question_фзш(question: QuestionCreate,
         )
 
     return create_question(db, question)
+
+
+@questions_router.get("/get_all_questions", response_model=list[QuestionShortResponse])
+async def get_all_questions(
+                          current_user = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на просмотр вопросов"
+        )
+
+    return db.query(models.Question).all()
+
+@questions_router.get("/get_question",  response_model=QuestionResponse)
+async def get_question(
+    id_question: int,
+    current_user = Depends(get_current_user),
+                              db: Session = Depends(get_db)):
+    if current_user.role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="У вас нет прав на просмотр вопросов"
+            )
+
+    return get_question_by_id(db, id_question)
+
+
+@questions_router.put("/update_question/{id_question}", response_model=QuestionResponse)
+async def update_question(
+    id_question: int,
+    question: QuestionCreate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на изменение вопросов",
+        )
+
+    return update_question_by_id(db, id_question, question)
