@@ -53,15 +53,6 @@ class Token(BaseModel):
     token_type: str
 
 
-class UserGroupResponse(BaseModel):
-    id: int
-    name: str
-    role: str
-    group_mode: str
-
-    class Config:
-        from_attributes = True
-
 
 class UserUpdate(BaseModel):
     email: EmailStr
