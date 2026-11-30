@@ -22,7 +22,11 @@ class Test(Base):
     instruction: Mapped[str | None]
     specialty: Mapped[str | None]
 
-    question_links: Mapped[list["TestQuestion"]] = relationship(back_populates="test", cascade="all, delete-orphan")
+    question_links: Mapped[list["TestQuestion"]] = relationship(
+        back_populates="test",
+        cascade="all, delete-orphan",
+        order_by="TestQuestion.order_questions",
+    )    
     testing_links: Mapped[list["TestingTest"]] = relationship(back_populates="test")
     results: Mapped[list["ResultTest"]] = relationship(back_populates="test")
     assignments: Mapped[list["TestAssignment"]] = relationship(back_populates="test")
@@ -47,6 +51,7 @@ class TestQuestion(Base):
     ) # как оценивать, снимать за каждую ошибку или за ошибку сразу 0 баллов
     max_score_question: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     penalty_per_error: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, server_default="0")
+    order_questions: Mapped[int] = mapped_column(nullable=False)
 
     test: Mapped["Test"] = relationship(back_populates="question_links")
     question: Mapped["Question"] = relationship(back_populates="test_links")
