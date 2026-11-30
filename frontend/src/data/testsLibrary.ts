@@ -1,3 +1,32 @@
+export interface TestOption {
+  id: string;
+  text: string;
+  isCorrect: boolean;
+}
+
+export interface MatchPair {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface SequenceItem {
+  id: string;
+  text: string;
+}
+
+export interface TestQuestion {
+  id: number;
+  text: string;
+  type: 'single' | 'multiple' | 'matching' | 'sequence';
+  options: TestOption[];
+  points: number;
+  isRequired: boolean;
+  pairs?: MatchPair[];
+  sequenceItems?: SequenceItem[];
+  shuffleRight?: boolean;
+}
+
 export interface TestLibraryItem {
   id: number;
   title: string;
@@ -6,6 +35,11 @@ export interface TestLibraryItem {
   questionsCount: number;
   usedIn: number | null;
   modifiedDate: string;
+  description?: string;
+  speciality?: string;
+  status?: string;
+  instruction?: string;
+  questions?: TestQuestion[];
 }
 
 export const mockTestsLibraryData: TestLibraryItem[] = [
@@ -14,35 +48,118 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
     title: 'Основы алгоритмов',
     subtitle: 'Тест на базовые структуры данных',
     icon: '🧩',
-    questionsCount: 20,
+    questionsCount: 5,
     usedIn: 2,
     modifiedDate: '15.05.2025',
+    description: 'Тест на базовые структуры данных: массивы, списки, деревья и алгоритмы сортировки.',
+    speciality: 'Аналитик',
+    status: 'Опубликован',
+    instruction: '1. Внимательно читайте условия.\n2. На тест отводится 30 минут.\n3. Можно возвращаться к вопросам.\n4. Обязательные отмечены ★.',
+    questions: [
+      {
+        id: 1,
+        text: 'Бинарный поиск',
+        type: 'single',
+        points: 5,
+        isRequired: true,
+        options: [
+          { id: 'o1', text: 'Работает только с отсортированным массивом', isCorrect: true },
+          { id: 'o2', text: 'Имеет сложность O(n)', isCorrect: false },
+        ],
+      },
+      {
+        id: 2,
+        text: 'Выберите сортировки O(n log n)',
+        type: 'multiple',
+        points: 8,
+        isRequired: false,
+        options: [
+          { id: 'o1', text: 'Быстрая сортировка', isCorrect: true },
+          { id: 'o2', text: 'Слиянием', isCorrect: true },
+          { id: 'o3', text: 'Пузырьком', isCorrect: false },
+          { id: 'o4', text: 'Вставками', isCorrect: false },
+        ],
+      },
+      {
+        id: 3,
+        text: 'Соотнесите структуру и порядок работы',
+        type: 'matching',
+        points: 6,
+        isRequired: false,
+        options: [],
+        pairs: [
+          { id: 'p1', left: 'Стек', right: 'LIFO' },
+          { id: 'p2', left: 'Очередь', right: 'FIFO' },
+          { id: 'p3', left: 'Дерево', right: 'Иерархия' },
+        ],
+        shuffleRight: true,
+      },
+      {
+        id: 4,
+        text: 'Расставьте этапы быстрой сортировки по порядку',
+        type: 'sequence',
+        points: 8,
+        isRequired: false,
+        options: [],
+        sequenceItems: [
+          { id: 's1', text: 'Выбор опорного элемента' },
+          { id: 's2', text: 'Разбиение массива' },
+          { id: 's3', text: 'Рекурсивная сортировка частей' },
+        ],
+      },
+      {
+        id: 5,
+        text: 'Что такое дейкстра?',
+        type: 'single',
+        points: 6,
+        isRequired: false,
+        options: [
+          { id: 'o1', text: 'Алгоритм поиска кратчайшего пути', isCorrect: true },
+          { id: 'o2', text: 'Структура данных', isCorrect: false },
+        ],
+      },
+    ],
   },
   {
     id: 2,
     title: 'SQL для аналитика',
     subtitle: 'SELECT, JOIN, агрегаты',
     icon: '📊',
-    questionsCount: 10,
+    questionsCount: 0,
     usedIn: 1,
     modifiedDate: '14.05.2025',
+    description: 'Проверка знаний основ SQL: написание запросов с использованием SELECT, JOIN и агрегатных функций.',
+    speciality: 'Аналитик',
+    status: 'Опубликован',
+    instruction: '1. В тесте 10 вопросов.\n2. Время на прохождение — 20 минут.\n3. Можно использовать черновик.\n4. Запрещено пользоваться поисковиками.',
+    questions: [],
   },
   {
     id: 3,
     title: 'Python: базовый',
     subtitle: 'Синтаксис, типы, функции',
     icon: '🐍',
-    questionsCount: 15,
+    questionsCount: 0,
     usedIn: null,
     modifiedDate: '10.05.2025',
+    description: 'Базовый тест по языку Python: типы данных, циклы, функции и работа с коллекциями.',
+    speciality: 'Программист',
+    status: 'Черновик',
+    instruction: '1. Внимательно читайте код перед ответом.\n2. На тест отводится 45 минут.\n3. Каждый вопрос оценивается в 1 балл.',
+    questions: [],
   },
   {
     id: 4,
     title: 'Управление командой',
     subtitle: 'Менеджмент, коммуникация',
     icon: '👥',
-    questionsCount: 25,
+    questionsCount: 0,
     usedIn: 1,
     modifiedDate: '05.05.2025',
+    description: 'Тест на знание основ менеджмента, методов коммуникации в команде и разрешения конфликтов.',
+    speciality: 'Тимлид',
+    status: 'Архив',
+    instruction: '1. Тест состоит из 25 вопросов.\n2. Время не ограничено.\n3. Можно менять ответы до завершения теста.',
+    questions: [],
   },
 ];

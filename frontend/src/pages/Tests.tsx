@@ -1,5 +1,6 @@
 
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { ChevronDown } from 'lucide-react';
 
@@ -30,6 +31,7 @@ const UsedInBadge = ({
 };
 
 export const Tests = () => {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [usageFilter, setUsageFilter] = useState<UsageFilter>('all');
 
@@ -70,7 +72,8 @@ export const Tests = () => {
 
           <button
             type="button"
-            className="h-10 shrink-0 whitespace-nowrap rounded-lg bg-accent px-5 text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+            onClick={() => navigate('/tests/new')}
+            className="bg-accent hover:bg-[#388BFD] text-dark-bg font-semibold px-3 py-2 rounded-lg text-sm transition-colors"
           >
             + Новый тест
           </button>
@@ -161,9 +164,13 @@ export const Tests = () => {
 
                     <div className="flex flex-col gap-0.5">
 
-                      <span className="text-sm font-medium text-text-main">
-                        {test.title}
-                      </span>
+                    <button 
+                      type="button"
+                      onClick={() => navigate(`/tests/${test.id}`)}
+                      className="w-fit text-left text-sm font-medium text-text-main hover:text-accent transition-colors"
+                    >
+                      {test.title}
+                    </button>
 
                       <span className="text-sm text-text-muted">
                         {test.subtitle}

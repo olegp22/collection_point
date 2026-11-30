@@ -11,6 +11,8 @@ import { Home } from './pages/Home';
 import { Tests } from './pages/Tests';
 import { CreateTesting } from './pages/CreateTesting';
 import { TestingDetails } from './pages/TestingDetails';
+import { CreateTest } from './pages/CreateTest';
+import { TestDetails } from './pages/TestDetails';
 
 function App() {
   return (
@@ -20,6 +22,8 @@ function App() {
         <Route path="/testing" element={<Home />} />
         <Route path="/testing/new" element={<CreateTesting />} />
         <Route path="/tests" element={<Tests />} />
+        <Route path="/tests/new" element={<CreateTest />} />
+        <Route path="/tests/:id" element={<TestDetails />} />
         <Route
           path="/testing/:id"
           element={<TestingDetails />}
