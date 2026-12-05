@@ -6,6 +6,7 @@ from app.db.session import get_db
 from app.crud.questions.create_questions import create_question
 from app.crud.questions.get_questions import get_question_by_id
 from app.crud.questions.update_questions import update_question_by_id
+from app.crud.questions.delete_questions import delete_question_by_id
 from app import models
 from app.schemas.questions import (
     QuestionCreate,
@@ -39,7 +40,7 @@ async def get_all_questions(
 
     return db.query(models.Question).all()
 
-@questions_router.get("/get_question",  response_model=QuestionResponse)
+@questions_router.get("/get_question/{id_question}",  response_model=QuestionResponse)
 async def get_question(
     id_question: int,
     current_user = Depends(get_current_user),
@@ -67,3 +68,18 @@ async def update_question(
         )
 
     return update_question_by_id(db, id_question, question)
+
+@questions_router.delete("/delete_question/{id_question}")
+async def delete_question(
+    id_question: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на удаление вопросов",
+        )
+
+    return delete_question_by_id(db, id_question)
+

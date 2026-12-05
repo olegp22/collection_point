@@ -67,3 +67,22 @@ def get_test(db: Session, id_test: int):
             detail="Тест не найден",
         )
     return test_db
+
+
+def delete_test_by_id(db: Session, test_id: int):
+    db_test = db.get(models.Test, test_id)
+    if not db_test:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Тест не найден",
+        )
+
+    if db_test.testing_links or db_test.assignments or db_test.results:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Нельзя удалить тест, так как он используется в тестированиях, назначениях или результатах",
+        )
+
+    db.delete(db_test)
+    db.commit()
+    return {"detail": f"Тест с id {test_id} удалён"}
