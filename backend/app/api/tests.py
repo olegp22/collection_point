@@ -1,11 +1,27 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.schemas.tests import TestCreate, TestCreateResponse, AllTestsResponse
+from app.schemas.tests import (
+    AllTestsResponse,
+    QuestionInTestResponse,
+    TestCreate,
+    TestCreateResponse,
+    TestQuestionAdd,
+    TestQuestionsOrderUpdate,
+    TestQuestionUpdate,
+)
 from app.core.auth import get_current_user
 from app.db.session import get_db
 from app.models.tests import Test
-from app.crud.tests import create_test, get_test, delete_test_by_id
+from app.crud.tests import (
+    add_question_to_test,
+    create_test,
+    delete_test_by_id,
+    get_test,
+    remove_question_from_test,
+    reorder_test_questions,
+    update_test_question,
+)
 
 tests_routers = APIRouter(prefix="/tests", tags=["Tests"])
 
@@ -60,3 +76,75 @@ async def delete_test(
         )
 
     return delete_test_by_id(db, test_id)
+
+
+@tests_routers.post(
+    "/{testId}/questions",
+    response_model=QuestionInTestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_question_to_test_api(
+    testId: int,
+    data: TestQuestionAdd,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав изменять состав теста",
+        )
+
+    return add_question_to_test(db, testId, data)
+
+
+@tests_routers.put("/{testId}/questions/order", response_model=list[QuestionInTestResponse])
+async def reorder_test_questions_api(
+    testId: int,
+    data: TestQuestionsOrderUpdate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав изменять порядок вопросов в тесте",
+        )
+
+    return reorder_test_questions(db, testId, data)
+
+
+@tests_routers.patch(
+    "/{testId}/questions/{testQuestionId}",
+    response_model=QuestionInTestResponse,
+)
+async def update_test_question_api(
+    testId: int,
+    testQuestionId: int,
+    data: TestQuestionUpdate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав изменять параметры вопроса в тесте",
+        )
+
+    return update_test_question(db, testId, testQuestionId, data)
+
+
+@tests_routers.delete("/{testId}/questions/{testQuestionId}")
+async def remove_question_from_test_api(
+    testId: int,
+    testQuestionId: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав убирать вопросы из теста",
+        )
+
+    return remove_question_from_test(db, testId, testQuestionId)

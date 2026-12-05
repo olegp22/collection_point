@@ -8,6 +8,19 @@ class OptionCreate(BaseModel):
     is_correct: bool = False
 
 
+class MatchingPairAnswerCreate(BaseModel):
+    left_value: str
+    right_value: str
+
+
+AnswerCreate = Union[OptionCreate, MatchingPairAnswerCreate]
+
+
+class AnswerOptionUpdate(BaseModel):
+    value: str | None = None
+    is_correct: bool | None = None
+
+
 class SingleChoiceCreate(BaseModel):
     text: str
     type: Literal["single_choice"]
@@ -100,6 +113,15 @@ class MatchingPairResponse(ORMModel):
     right_item_id: int
 
 
+class MatchingPairCreatedResponse(ORMModel):
+    id: int
+    left_item: MatchingItemResponse
+    right_item: MatchingItemResponse
+
+
+AnswerCreatedResponse = Union[AnswerOptionResponse, MatchingPairCreatedResponse]
+
+
 class OrderingItemResponse(ORMModel):
     id: int
     value: str
@@ -165,6 +187,39 @@ QuestionResponse = Annotated[
         MatchingQuestionResponse,
         OrderingQuestionResponse,
         ParameterizedQuestionResponse,
+    ],
+    Field(discriminator="type"),
+]
+
+
+class ChoiceAnswersResponse(ORMModel):
+    type: Literal["single_choice", "multiple_choice", "text_input"]
+    answer_options: list[AnswerOptionResponse]
+
+
+class MatchingAnswersResponse(ORMModel):
+    type: Literal["matching"]
+    left_items: list[MatchingItemResponse]
+    right_items: list[MatchingItemResponse]
+    pairs: list[MatchingPairResponse]
+
+
+class OrderingAnswersResponse(ORMModel):
+    type: Literal["ordering"]
+    ordering_items: list[OrderingItemResponse]
+
+
+class ParameterizedAnswersResponse(ORMModel):
+    type: Literal["parameterized_task"]
+    parameterized_task: ParameterizedTaskDataResponse | None
+
+
+QuestionAnswersResponse = Annotated[
+    Union[
+        ChoiceAnswersResponse,
+        MatchingAnswersResponse,
+        OrderingAnswersResponse,
+        ParameterizedAnswersResponse,
     ],
     Field(discriminator="type"),
 ]

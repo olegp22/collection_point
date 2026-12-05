@@ -7,8 +7,12 @@ from app.crud.questions.create_questions import create_question
 from app.crud.questions.get_questions import get_question_by_id
 from app.crud.questions.update_questions import update_question_by_id
 from app.crud.questions.delete_questions import delete_question_by_id
+from app.crud.answers import create_answer
 from app import models
 from app.schemas.questions import (
+    AnswerCreate,
+    AnswerCreatedResponse,
+    QuestionAnswersResponse,
     QuestionCreate,
     QuestionResponse,
     QuestionShortResponse,
@@ -82,4 +86,28 @@ async def delete_question(
         )
 
     return delete_question_by_id(db, id_question)
+
+
+
+
+
+@questions_router.post(
+    "/{questionId}/answers",
+    response_model=AnswerCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_question_answer(
+    questionId: int,
+    answer: AnswerCreate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на добавление вариантов ответа",
+        )
+
+    return create_answer(db, questionId, answer)
+
 
