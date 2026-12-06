@@ -30,6 +30,7 @@ class TestingStatus(str, Enum):
     draft = "draft"
     published = "published"
     archived = "archived"
+    deleted = "deleted"
 
 
 class AssignmentStatus(str, Enum):

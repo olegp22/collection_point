@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.schemas.tests import (
@@ -12,11 +12,11 @@ from app.schemas.tests import (
 )
 from app.core.auth import get_current_user
 from app.db.session import get_db
-from app.models.tests import Test
 from app.crud.tests import (
     add_question_to_test,
     create_test,
     delete_test_by_id,
+    get_all_tests as crud_get_all_tests,
     get_test,
     remove_question_from_test,
     reorder_test_questions,
@@ -39,15 +39,18 @@ async def create_test_api(test_questions: TestCreate,
 
 @tests_routers.get("/get_all_tests", response_model=list[AllTestsResponse])
 async def get_all_tests(
-        current_user = Depends(get_current_user),
-        db: Session = Depends(get_db)):
+    search: str | None = Query(default=None),
+    specialty: str | None = Query(default=None),
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="У вас нет прав на просмотр тестов"
+            detail="У вас нет прав на просмотр тестов",
         )
 
-    return db.query(Test).all()
+    return crud_get_all_tests(db, search=search, specialty=specialty)
 
 @tests_routers.get("/get_test/{test_id}", response_model=TestCreateResponse)
 async def get_test_api(

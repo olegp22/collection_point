@@ -6,6 +6,7 @@ from app.api.auth import auth_router
 from app.api.questions import questions_router
 from app.api.answers import answers_router
 from app.api.tests import tests_routers
+from app.api.testings import testings_router
 
 app = FastAPI()
 
@@ -29,3 +30,4 @@ app.include_router(auth_router)
 app.include_router(questions_router)
 app.include_router(answers_router)
 app.include_router(tests_routers)
+app.include_router(testings_router)

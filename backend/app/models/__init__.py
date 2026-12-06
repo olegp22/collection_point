@@ -5,7 +5,7 @@ from .questions import (
     OrderingItem, ParameterizedTask, TaskParameter,
 )
 from .tests import Test, TestQuestion
-from .testings import Testing, TestingTest
+from .testings import Testing, TestingTest, TestingTransition
 from .assignments import TestAssignment
 from .attempts import (
     UserAnswer, StudentTextAnswer, StudentSelectedOption,
@@ -16,7 +16,7 @@ from .results import ResultTest
 __all__ = [
     "User", "Question", "AnswerOption", "MatchingItem", "MatchingPair",
     "OrderingItem", "ParameterizedTask", "TaskParameter", "Test",
-    "TestQuestion", "Testing", "TestingTest", "TestAssignment",
+    "TestQuestion", "Testing", "TestingTest", "TestingTransition", "TestAssignment",
     "UserAnswer", "StudentTextAnswer", "StudentSelectedOption",
     "StudentOrderingAnswer", "StudentParameterizedAnswer",
     "StudentMatchingAnswer", "ResultTest",

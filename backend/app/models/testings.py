@@ -1,4 +1,16 @@
-from sqlalchemy import Enum as SAEnum, ForeignKey, Integer, Text, CheckConstraint, DateTime, func
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum as SAEnum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -24,7 +36,16 @@ class Testing(Base):
         nullable=False,
     )
 
-    test_links: Mapped[list["TestingTest"]] = relationship(back_populates="testing", cascade="all, delete-orphan")
+    test_links: Mapped[list["TestingTest"]] = relationship(
+        back_populates="testing",
+        cascade="all, delete-orphan",
+        order_by="TestingTest.order_index",
+    )
+    transitions: Mapped[list["TestingTransition"]] = relationship(
+        back_populates="testing",
+        cascade="all, delete-orphan",
+        order_by="TestingTransition.from_testing_test_id, TestingTransition.min_score",
+    )
     results: Mapped[list["ResultTest"]] = relationship(back_populates="testing")
     assignments: Mapped[list["TestAssignment"]] = relationship(back_populates="testing")
 
@@ -36,8 +57,10 @@ class TestingTest(Base):
         CheckConstraint("time_limit_test >= 0", name="ck_testing_test_time_limit"),
     )
 
-    testing_id: Mapped[int] = mapped_column(ForeignKey("Testings.id"), primary_key=True)
-    test_id: Mapped[int] = mapped_column(ForeignKey("Tests.id"), primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    testing_id: Mapped[int] = mapped_column(ForeignKey("Testings.id"), nullable=False)
+    test_id: Mapped[int] = mapped_column(ForeignKey("Tests.id"), nullable=False)
+    is_entry: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=1, server_default="1") #порядок тестов в тестиование 
     time_limit_test: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     passing_score: Mapped[int] = mapped_column(Integer, nullable=False)# порого прохождения теста в этом тестирование 
@@ -45,3 +68,23 @@ class TestingTest(Base):
 
     testing: Mapped["Testing"] = relationship(back_populates="test_links")
     test: Mapped["Test"] = relationship(back_populates="testing_links")
+
+
+class TestingTransition(Base):
+    __tablename__ = "TestingTransitions"
+    __table_args__ = (
+        CheckConstraint("min_score >= 0", name="ck_transition_min_score"),
+        CheckConstraint("max_score IS NULL OR max_score > min_score", name="ck_transition_score_range"),
+        CheckConstraint("from_testing_test_id <> to_testing_test_id", name="ck_transition_not_self"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    testing_id: Mapped[int] = mapped_column(ForeignKey("Testings.id"), nullable=False)
+    from_testing_test_id: Mapped[int] = mapped_column(ForeignKey("TestingTest.id"), nullable=False)
+    to_testing_test_id: Mapped[int] = mapped_column(ForeignKey("TestingTest.id"), nullable=False)
+    min_score: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    max_score: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+
+    testing: Mapped["Testing"] = relationship(back_populates="transitions")
+    from_step: Mapped["TestingTest"] = relationship(foreign_keys=[from_testing_test_id])
+    to_step: Mapped["TestingTest"] = relationship(foreign_keys=[to_testing_test_id])

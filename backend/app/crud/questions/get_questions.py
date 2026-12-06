@@ -2,7 +2,23 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import models
-from app.models.enums import MatchingSide
+from app.models.enums import MatchingSide, QuestionType
+
+
+def get_all_questions(
+    db: Session,
+    types: list[QuestionType] | None = None,
+    search: str | None = None,
+):
+    query = db.query(models.Question)
+
+    if types:
+        query = query.filter(models.Question.type.in_(types))
+
+    if search:
+        query = query.filter(models.Question.text.ilike(f"%{search.strip()}%"))
+
+    return query.order_by(models.Question.id.desc()).all()
 
 
 def get_question_by_id(db: Session, id_question: int):

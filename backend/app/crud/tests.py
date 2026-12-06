@@ -63,6 +63,22 @@ def create_test(db: Session, test_questions: TestCreate):
     return db_test
 
 
+def get_all_tests(
+    db: Session,
+    search: str | None = None,
+    specialty: str | None = None,
+):
+    query = db.query(models.Test)
+
+    if search:
+        query = query.filter(models.Test.title.ilike(f"%{search.strip()}%"))
+
+    if specialty:
+        query = query.filter(models.Test.specialty.ilike(f"%{specialty.strip()}%"))
+
+    return query.order_by(models.Test.id.desc()).all()
+
+
 def get_test(db: Session, id_test: int):
     test_db = db.get(models.Test, id_test)
     if not test_db:
