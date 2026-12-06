@@ -31,6 +31,46 @@ class TestingUpdate(BaseModel):
     description: str | None = None
 
 
+class IncomingTransitionAdd(BaseModel):
+    from_testing_test_id: int
+    min_score: Decimal = Field(ge=0)
+    max_score: Decimal | None = Field(default=None, ge=0)
+
+
+class OutgoingTransitionAdd(BaseModel):
+    to_testing_test_id: int
+    min_score: Decimal = Field(ge=0)
+    max_score: Decimal | None = Field(default=None, ge=0)
+
+
+class TestingTestAdd(BaseModel):
+    test_id: int
+    is_entry: bool = False
+    order_index: int | None = Field(default=None, gt=0)
+    time_limit_test: int = Field(default=0, ge=0)
+    passing_score: int = Field(default=0, ge=0)
+    incoming_transitions: list[IncomingTransitionAdd] = Field(default_factory=list)
+    outgoing_transitions: list[OutgoingTransitionAdd] = Field(default_factory=list)
+
+
+class TestingTestOrderItem(BaseModel):
+    testing_test_id: int
+    order_index: int = Field(gt=0)
+    is_entry: bool = False
+
+
+class TestingTransitionUpdateItem(BaseModel):
+    from_testing_test_id: int
+    to_testing_test_id: int
+    min_score: Decimal = Field(ge=0)
+    max_score: Decimal | None = Field(default=None, ge=0)
+
+
+class TestingTestsOrderUpdate(BaseModel):
+    items: list[TestingTestOrderItem]
+    transitions: list[TestingTransitionUpdateItem] | None = None
+
+
 class TestingTestResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

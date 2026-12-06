@@ -7,6 +7,8 @@ from app import models
 from app.models.enums import TestingStatus
 from app.schemas.testings import (
     TestingCreate,
+    TestingTestAdd,
+    TestingTestsOrderUpdate,
     TestingTransitionCreate,
     TestingUpdate,
 )
@@ -349,6 +351,289 @@ def publish_testing(db: Session, testing_id: int):
         )
 
     db_testing.status = TestingStatus.published
+    db.commit()
+    db.refresh(db_testing)
+    return db_testing
+
+
+def add_test_to_testing(db: Session, testing_id: int, data: TestingTestAdd):
+    db_testing = get_testing_by_id(db, testing_id)
+
+    if db_testing.status == TestingStatus.deleted:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Нельзя изменять удалённое тестирование",
+        )
+
+    if not db.get(models.Test, data.test_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Тест с id {data.test_id} не найден",
+        )
+
+    existing_steps = db_testing.test_links
+
+    if data.is_entry and any(step.is_entry for step in existing_steps):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="В тестировании уже есть стартовый тест (is_entry=true)",
+        )
+
+    # Проверяем, что все упомянутые в переходах шаги принадлежат этому тестированию
+    step_index = {step.id: idx for idx, step in enumerate(existing_steps)}
+    new_step_idx = len(existing_steps)
+
+    referenced_ids = {tr.from_testing_test_id for tr in data.incoming_transitions} | {
+        tr.to_testing_test_id for tr in data.outgoing_transitions
+    }
+    missing_step_ids = referenced_ids - set(step_index.keys())
+    if missing_step_ids:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Шаги с id {sorted(missing_step_ids)} не найдены в этом тестировании",
+        )
+
+    # Валидируем весь граф целиком (старые + новые переходы): диапазоны и отсутствие циклов
+    all_transitions = [
+        TestingTransitionCreate(
+            from_index=step_index[tr.from_testing_test_id],
+            to_index=step_index[tr.to_testing_test_id],
+            min_score=tr.min_score,
+            max_score=tr.max_score,
+        )
+        for tr in db_testing.transitions
+    ]
+    all_transitions.extend(
+        TestingTransitionCreate(
+            from_index=step_index[tr.from_testing_test_id],
+            to_index=new_step_idx,
+            min_score=tr.min_score,
+            max_score=tr.max_score,
+        )
+        for tr in data.incoming_transitions
+    )
+    all_transitions.extend(
+        TestingTransitionCreate(
+            from_index=new_step_idx,
+            to_index=step_index[tr.to_testing_test_id],
+            min_score=tr.min_score,
+            max_score=tr.max_score,
+        )
+        for tr in data.outgoing_transitions
+    )
+    _validate_transitions(len(existing_steps) + 1, all_transitions)
+
+    if data.order_index is not None:
+        order_index = data.order_index
+    else:
+        max_order = max((step.order_index for step in existing_steps), default=0)
+        order_index = max_order + 1
+
+    db_step = models.TestingTest(
+        testing_id=testing_id,
+        test_id=data.test_id,
+        is_entry=data.is_entry,
+        order_index=order_index,
+        time_limit_test=data.time_limit_test,
+        passing_score=data.passing_score,
+    )
+    db.add(db_step)
+
+    new_transitions = [
+        models.TestingTransition(
+            testing_id=testing_id,
+            from_testing_test_id=tr.from_testing_test_id,
+            to_step=db_step,
+            min_score=tr.min_score,
+            max_score=tr.max_score,
+        )
+        for tr in data.incoming_transitions
+    ] + [
+        models.TestingTransition(
+            testing_id=testing_id,
+            from_step=db_step,
+            to_testing_test_id=tr.to_testing_test_id,
+            min_score=tr.min_score,
+            max_score=tr.max_score,
+        )
+        for tr in data.outgoing_transitions
+    ]
+    db.add_all(new_transitions)
+
+    db.commit()
+    db.refresh(db_testing)
+    return db_testing
+
+
+def remove_test_from_testing(db: Session, testing_id: int, test_or_step_id: int):
+    db_testing = get_testing_by_id(db, testing_id)
+
+    if db_testing.status == TestingStatus.deleted:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Нельзя изменять удалённое тестирование",
+        )
+
+    step = next((s for s in db_testing.test_links if s.id == test_or_step_id), None)
+    if not step:
+        by_test = [s for s in db_testing.test_links if s.test_id == test_or_step_id]
+        if len(by_test) == 1:
+            step = by_test[0]
+        elif len(by_test) > 1:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"Тест с test_id={test_or_step_id} добавлен в тестирование несколько раз. "
+                    f"Передайте id конкретного шага из {[s.id for s in by_test]}"
+                ),
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Тест в этом тестировании не найден",
+            )
+
+    db.query(models.TestingTransition).filter(
+        (models.TestingTransition.from_testing_test_id == step.id)
+        | (models.TestingTransition.to_testing_test_id == step.id)
+    ).delete(synchronize_session=False)
+
+    step_id = step.id
+    test_id = step.test_id
+    db.delete(step)
+    db.commit()
+    return {"detail": f"Шаг {step_id} (test_id={test_id}) убран из тестирования {testing_id}"}
+
+
+def reorder_testing_tests(
+    db: Session,
+    testing_id: int,
+    data: TestingTestsOrderUpdate,
+):
+    db_testing = get_testing_by_id(db, testing_id)
+
+    if db_testing.status == TestingStatus.deleted:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Нельзя изменять удалённое тестирование",
+        )
+
+    if not data.items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Список шагов для сортировки не может быть пустым",
+        )
+
+    req_ids = [item.testing_test_id for item in data.items]
+    if len(req_ids) != len(set(req_ids)):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Обнаружены повторяющиеся testing_test_id в списке",
+        )
+
+    steps_by_id = {step.id: step for step in db_testing.test_links}
+    missing_ids = set(req_ids) - set(steps_by_id.keys())
+    if missing_ids:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Шаги с id {sorted(missing_ids)} не найдены в этом тестировании",
+        )
+
+    omitted_ids = set(steps_by_id.keys()) - set(req_ids)
+    if omitted_ids:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Нужно передать порядок для всех шагов тестирования. Не указаны testing_test_id: {sorted(omitted_ids)}",
+        )
+
+    # Ровно один стартовый тест, и он должен быть единственным на 1-м уровне
+    entry_items = [item for item in data.items if item.is_entry]
+    if len(entry_items) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="В тестировании должен быть ровно один стартовый тест (is_entry=true)",
+        )
+    if entry_items[0].order_index != 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="У стартового теста (is_entry=true) order_index должен быть равен 1",
+        )
+    level_one_items = [item for item in data.items if item.order_index == 1]
+    if len(level_one_items) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="На первом уровне (order_index=1) может быть только один стартовый тест",
+        )
+
+    # Уровни должны идти подряд 1..K без пропусков (на уровнях >= 2 тесты могут иметь одинаковый order_index)
+    unique_levels = sorted({item.order_index for item in data.items})
+    expected_levels = list(range(1, len(unique_levels) + 1))
+    if unique_levels != expected_levels:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Уровни order_index должны идти подряд от 1 до {len(unique_levels)} без пропусков",
+        )
+
+    new_order_by_id = {item.testing_test_id: item.order_index for item in data.items}
+    step_index = {step_id: idx for idx, step_id in enumerate(req_ids)}
+
+    # Определяем переходы для проверки (новые из запроса или текущие из БД)
+    if data.transitions is not None:
+        ref_ids = {tr.from_testing_test_id for tr in data.transitions} | {
+            tr.to_testing_test_id for tr in data.transitions
+        }
+        bad_ids = ref_ids - set(steps_by_id.keys())
+        if bad_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Шаги с id {sorted(bad_ids)} в transitions не найдены в этом тестировании",
+            )
+        transitions_to_check = data.transitions
+    else:
+        transitions_to_check = db_testing.transitions
+
+    # Проверяем, что каждый переход идёт строго на более высокий уровень
+    for tr in transitions_to_check:
+        from_level = new_order_by_id[tr.from_testing_test_id]
+        to_level = new_order_by_id[tr.to_testing_test_id]
+        if from_level >= to_level:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"Переход {tr.from_testing_test_id} (уровень {from_level}) -> "
+                    f"{tr.to_testing_test_id} (уровень {to_level}) должен вести на более высокий уровень"
+                ),
+            )
+
+    tr_schemas = [
+        TestingTransitionCreate(
+            from_index=step_index[tr.from_testing_test_id],
+            to_index=step_index[tr.to_testing_test_id],
+            min_score=tr.min_score,
+            max_score=tr.max_score,
+        )
+        for tr in transitions_to_check
+    ]
+    _validate_transitions(len(req_ids), tr_schemas)
+
+    for item in data.items:
+        step = steps_by_id[item.testing_test_id]
+        step.order_index = item.order_index
+        step.is_entry = item.is_entry
+
+    if data.transitions is not None:
+        db_testing.transitions.clear()
+        db.flush()
+        db_testing.transitions = [
+            models.TestingTransition(
+                from_testing_test_id=tr.from_testing_test_id,
+                to_testing_test_id=tr.to_testing_test_id,
+                min_score=tr.min_score,
+                max_score=tr.max_score,
+            )
+            for tr in data.transitions
+        ]
+
     db.commit()
     db.refresh(db_testing)
     return db_testing

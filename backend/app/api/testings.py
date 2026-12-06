@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.crud.testings import (
+    add_test_to_testing,
     archive_testing,
     copy_testing,
     create_testing,
@@ -10,6 +11,8 @@ from app.crud.testings import (
     get_testing_by_id,
     get_testings,
     publish_testing,
+    remove_test_from_testing,
+    reorder_testing_tests,
     update_testing,
 )
 from app.db.session import get_db
@@ -18,6 +21,9 @@ from app.schemas.testings import (
     TestingCreate,
     TestingDetailResponse,
     TestingResponse,
+    TestingTestAdd,
+    TestingTestResponse,
+    TestingTestsOrderUpdate,
     TestingUpdate,
 )
 
@@ -152,3 +158,56 @@ async def publish_testing_api(
         )
 
     return publish_testing(db, testingId)
+
+
+@testings_router.post(
+    "/{testingId}/tests",
+    response_model=TestingDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_test_to_testing_api(
+    testingId: int,
+    data: TestingTestAdd,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав изменять состав тестирования",
+        )
+
+    return add_test_to_testing(db, testingId, data)
+
+
+@testings_router.put("/{testingId}/tests/order", response_model=TestingDetailResponse)
+async def reorder_testing_tests_api(
+    testingId: int,
+    data: TestingTestsOrderUpdate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав изменять порядок тестов в тестировании",
+        )
+
+    return reorder_testing_tests(db, testingId, data)
+
+
+@testings_router.delete("/{testingId}/tests/{testId}")
+async def remove_test_from_testing_api(
+    testingId: int,
+    testId: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав убирать тесты из тестирования",
+        )
+
+    return remove_test_from_testing(db, testingId, testId)
+
