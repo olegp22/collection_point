@@ -33,33 +33,33 @@ const menuItems = [
 
 export const Sidebar = () => {
   return (
-    <aside className="w-55 max-w-[25vw] min-w-45 shrink-0 bg-[#161B22] border-r border-dark-border flex flex-col">
-
-      <nav className="flex-1 py-5 px-3 flex flex-col gap-1">
+    <aside className="flex h-full w-52 shrink-0 flex-col 
+    border-r border-dark-border bg-dark-panel px-2.5 py-3">
+      <nav className="flex flex-col gap-1">
         {menuItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             end={item.end}
             className={({ isActive }) =>
-              `min-h-11 flex items-center justify-between px-3 rounded-lg text-sm transition-colors ${
+              `flex h-9 items-center justify-between rounded-md 
+            border-l-2 px-2.5 text-sm transition-colors ${
                 isActive
-                  ? 'bg-dark-hover text-text-main border-l-[3px] border-accent'
-                  : 'text-text-muted hover:text-text-main hover:bg-dark-hover'
+                  ? 'border-accent bg-dark-hover text-text-main'
+                  : 'border-transparent text-text-muted hover:bg-dark-hover hover:text-text-main'
               }`
             }
           >
             <span>{item.title}</span>
 
             {item.count && (
-              <span className="text-xs text-accent">
+              <span className="text-xs text-text-muted">
                 {item.count}
               </span>
             )}
           </NavLink>
         ))}
       </nav>
-
     </aside>
   );
 };
