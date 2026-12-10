@@ -16,6 +16,8 @@ import { TestingDetails } from './pages/TestingDetails';
 import { CreateTest } from './pages/CreateTest';
 import { TestDetails } from './pages/TestDetails';
 import { Settings } from './pages/Settings';
+import { Results } from './pages/Results';
+import { Students } from './pages/Students';
 
 function App() {
   return (
@@ -28,6 +30,7 @@ function App() {
 
       {/* Основное приложение */}
       <Route element={<DashboardLayout />}>
+
         {/* Обзор */}
         <Route
           path="/"
@@ -66,6 +69,23 @@ function App() {
           element={<TestDetails />}
         />
 
+        {/* Результаты */}
+        <Route
+          path="/results"
+          element={<Results />}
+        />
+
+        <Route
+          path="/results/:id"
+          element={<Results />}
+        />
+
+        {/* Студенты */}
+        <Route
+          path="/students"
+          element={<Students />}
+        />
+
         {/* Настройки */}
         <Route
           path="/settings"
@@ -77,6 +97,7 @@ function App() {
           path="*"
           element={<Navigate to="/" replace />}
         />
+
       </Route>
     </Routes>
   );

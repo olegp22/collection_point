@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 
 import { mockTestsLibraryData } from '../data/testsLibrary';
+import { EmptyState } from '../components/EmptyState';
 
 type UsageFilter = 'all' | 'used' | 'unused';
 
@@ -25,16 +26,23 @@ const UsedInBadge = ({
   return (
     <div className="flex w-full max-w-55 items-center gap-2 rounded-md bg-[#172331] px-2.5 py-1 text-sm font-medium text-accent">
       <div className="h-2 w-2 shrink-0 rounded-full bg-accent" />
-      {count} {count === 1 ? 'кампания' : count >= 2 && count <= 4 ? 'кампании' : 'кампаний'}
+      {count}{' '}
+      {count === 1
+        ? 'кампания'
+        : count >= 2 && count <= 4
+          ? 'кампании'
+          : 'кампаний'}
     </div>
   );
 };
 
 export const Tests = () => {
   const navigate = useNavigate();
+
   const [search, setSearch] = useState('');
   const [usageFilter, setUsageFilter] = useState<UsageFilter>('all');
 
+  // Фильтрация тестов
   const filteredTests = useMemo(() => {
     return mockTestsLibraryData.filter((test) => {
       const value = search.toLowerCase().trim();
@@ -45,12 +53,21 @@ export const Tests = () => {
 
       const matchesUsage =
         usageFilter === 'all' ||
-        (usageFilter === 'used' && test.usedIn !== null && test.usedIn > 0) ||
-        (usageFilter === 'unused' && (test.usedIn === null || test.usedIn === 0));
+        (usageFilter === 'used' &&
+          test.usedIn !== null &&
+          test.usedIn > 0) ||
+        (usageFilter === 'unused' &&
+          (test.usedIn === null || test.usedIn === 0));
 
       return matchesSearch && matchesUsage;
     });
   }, [search, usageFilter]);
+
+  // Сброс фильтров
+  const resetFilters = () => {
+    setSearch('');
+    setUsageFilter('all');
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col p-3 md:p-5 lg:p-6">
@@ -115,101 +132,142 @@ export const Tests = () => {
 
         </div>
 
-        {/* Прокручиваемая таблица */}
+        {/* Таблица и пустые состояния */}
         <div className="min-h-0 w-full flex-1 overflow-auto">
 
-          <table className="w-full min-w-187.5 table-fixed border-collapse text-left">
+          {/* Библиотека полностью пуста */}
+          {mockTestsLibraryData.length === 0 ? (
 
-            <colgroup>
-              <col className="w-[53%]" />
-              <col className="w-[9%]" />
-              <col className="w-[18%]" />
-              <col className="w-[20%]" />
-            </colgroup>
-
-            <thead className="sticky top-0 z-10 bg-dark-panel">
-
-              <tr className="h-10 border-b border-dark-border text-xs uppercase tracking-wider text-text-muted">
-
-                <th className="bg-dark-panel px-4 py-2 font-semibold">
-                  Название
-                </th>
-
-                <th className="bg-dark-panel px-3 py-2 font-semibold">
-                  Вопр.
-                </th>
-
-                <th className="bg-dark-panel px-3 py-2 font-semibold">
-                  Используется в
-                </th>
-
-                <th className="bg-dark-panel px-3 py-2 font-semibold">
-                  Изменён
-                </th>
-
-              </tr>
-
-            </thead>
-
-            <tbody>
-
-              {filteredTests.map((test) => (
-
-                <tr
-                  key={test.id}
-                  className="h-15.5 border-b border-dark-border transition-colors hover:bg-dark-panel"
-                >
-
-                  <td className="px-4 py-2">
-
-                    <div className="flex flex-col gap-0.5">
-
-                    <button 
-                      type="button"
-                      onClick={() => navigate(`/tests/${test.id}`)}
-                      className="w-fit text-left text-sm font-medium text-text-main hover:text-accent transition-colors"
-                    >
-                      {test.title}
-                    </button>
-
-                      <span className="text-sm text-text-muted">
-                        {test.subtitle}
-                      </span>
-
-                    </div>
-
-                  </td>
-
-                  <td className="px-3 text-sm text-text-main">
-                    {test.questionsCount}
-                  </td>
-
-                  <td className="px-3">
-                    <UsedInBadge count={test.usedIn} />
-                  </td>
-
-                  <td className="whitespace-nowrap px-3 text-sm text-text-muted">
-                    {test.modifiedDate}
-                  </td>
-
-                </tr>
-
-              ))}
-
-              {filteredTests.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="py-12 text-center text-sm text-text-muted"
+            <EmptyState
+              icon="📚"
+              title="Библиотека пуста"
+              description="Импортируйте вопросы из CSV/XLSX или создайте тест с нуля. Тесты переиспользуются в кампаниях."
+              actions={
+                <>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-dark-border px-4 py-2 text-sm text-text-main transition-colors hover:bg-dark-hover"
                   >
-                    Тесты не найдены
-                  </td>
+                    Импорт
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate('/tests/new')}
+                    className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                  >
+                    + Создать
+                  </button>
+                </>
+              }
+              hint="Поддерживаем CSV, XLSX, JSON"
+            />
+
+          ) : filteredTests.length === 0 ? (
+
+            /* Поиск ничего не нашёл */
+            <EmptyState
+              icon="🔎"
+              title="Ничего не найдено"
+              description="По заданным фильтрам нет результатов. Попробуйте изменить условия поиска."
+              actions={
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-lg border border-dark-border px-4 py-2 text-sm text-text-main transition-colors hover:bg-dark-hover"
+                >
+                  Сбросить фильтры
+                </button>
+              }
+              hint="Измените параметры поиска"
+            />
+
+          ) : (
+
+            /* Таблица тестов */
+            <table className="w-full min-w-187.5 table-fixed border-collapse text-left">
+
+              <colgroup>
+                <col className="w-[53%]" />
+                <col className="w-[9%]" />
+                <col className="w-[18%]" />
+                <col className="w-[20%]" />
+              </colgroup>
+
+              <thead className="sticky top-0 z-10 bg-dark-panel">
+
+                <tr className="h-10 border-b border-dark-border text-xs uppercase tracking-wider text-text-muted">
+
+                  <th className="bg-dark-panel px-4 py-2 font-semibold">
+                    Название
+                  </th>
+
+                  <th className="bg-dark-panel px-3 py-2 font-semibold">
+                    Вопр.
+                  </th>
+
+                  <th className="bg-dark-panel px-3 py-2 font-semibold">
+                    Используется в
+                  </th>
+
+                  <th className="bg-dark-panel px-3 py-2 font-semibold">
+                    Изменён
+                  </th>
+
                 </tr>
-              )}
 
-            </tbody>
+              </thead>
 
-          </table>
+              <tbody>
+
+                {filteredTests.map((test) => (
+
+                  <tr
+                    key={test.id}
+                    className="h-15.5 border-b border-dark-border transition-colors hover:bg-dark-panel"
+                  >
+
+                    <td className="px-4 py-2">
+
+                      <div className="flex flex-col gap-0.5">
+
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/tests/${test.id}`)}
+                          className="w-fit text-left text-sm font-medium text-text-main hover:text-accent transition-colors"
+                        >
+                          {test.title}
+                        </button>
+
+                        <span className="text-sm text-text-muted">
+                          {test.subtitle}
+                        </span>
+
+                      </div>
+
+                    </td>
+
+                    <td className="px-3 text-sm text-text-main">
+                      {test.questionsCount}
+                    </td>
+
+                    <td className="px-3">
+                      <UsedInBadge count={test.usedIn} />
+                    </td>
+
+                    <td className="whitespace-nowrap px-3 text-sm text-text-muted">
+                      {test.modifiedDate}
+                    </td>
+
+                  </tr>
+
+                ))}
+
+              </tbody>
+
+            </table>
+
+          )}
 
         </div>
 
