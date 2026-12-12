@@ -1,204 +1,184 @@
+import { useState, type FormEvent } from 'react';
+import { HelpCircle, Hexagon } from 'lucide-react';
 
-import { useState } from 'react';
-import { Header } from '../components/Header';
+//выносим повторяющиеся классы tailwind
+const inputClass = "h-8.5 w-full rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent";
+const labelClass = "mb-1.5 block text-xs text-text-muted";
+const linkClass = "text-accent transition-colors hover:text-[#79C0FF]";
+
+//выносим компонент логотипа (используется 3 раза в разных размерах)
+const LogoIcon = ({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) => {
+  const styles = {
+    sm: { box: 'h-7 w-7 rounded-lg', icon: 'h-4.5 w-4.5' },
+    md: { box: 'h-8 w-8 rounded-lg', icon: 'h-5 w-5' },
+    lg: { box: 'h-11 w-11 rounded-xl', icon: 'h-6 w-6' },
+  };
+  const s = styles[size];
+  return (
+    <div className={`flex items-center justify-center bg-accent ${s.box}`}>
+      <Hexagon className={`fill-dark-bg text-dark-bg ${s.icon}`} />
+    </div>
+  );
+};
 
 export const Login = () => {
   const [email, setEmail] = useState('ivan.petrov@company.ru');
   const [password, setPassword] = useState('password123');
+  const [employeeCode, setEmployeeCode] = useState('');
   const [remember, setRemember] = useState(false);
   const [message, setMessage] = useState('');
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (!email.trim() || !password.trim()) {
+      setMessage('Заполните email и пароль.');
+      return;
+    }
+
     setMessage('Авторизация пока не подключена к серверу.');
   };
 
   return (
-    <div className="flex h-screen min-h-150 flex-col overflow-hidden bg-dark-bg text-text-main">
+    <div className="flex h-screen min-h-0 w-full flex-col overflow-hidden rounded-xl border border-dark-border bg-dark-bg text-text-main">
 
-      {/* Шапка */}
-      <Header />
+      {/*шапка*/}
+      <header className="flex h-13 shrink-0 items-center justify-between border-b border-dark-border bg-dark-panel px-5 md:px-7">
+        <div className="flex items-center gap-2.5">
+          <LogoIcon size="sm" />
+          <span className="text-sm font-semibold">testcore</span>
+        </div>
 
-      {/* Основная область */}
-      <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto px-4">
+        <div className="flex items-center gap-4">
+          <button type="button" aria-label="Помощь" className="text-text-muted transition-colors hover:text-accent">
+            <HelpCircle className="h-4 w-4" />
+          </button>
+          <button type="button" aria-label="Профиль" className="flex h-7 w-7 items-center justify-center rounded-full border border-dark-border bg-dark-hover text-[10px] text-text-muted">
+            ИП
+          </button>
+        </div>
+      </header>
 
-        {/* Фоновое свечение */}
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#111B2A_0%,#0D1117_65%)]" />
+      {/*основная область*/}
+      <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-3">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#111B29_0%,#0D1117_55%,#0D1117_100%)]" />
 
-        {/* Карточка входа */}
-        <div className="relative z-10 w-full max-w-93 rounded-xl border border-dark-border bg-dark-panel p-7.5 shadow-xl">
-
-          {/* Логотип */}
-          <div className="mb-5 flex flex-col items-center">
-
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent">
-              <svg viewBox="0 0 24 24" className="h-6 w-6">
-                <polygon
-                  points="12,2 20,7 20,17 12,22 4,17 4,7"
-                  fill="#0D1117"
-                />
-              </svg>
+        {/*карточка входа*/}
+        <section className="relative z-10 my-auto w-full max-w-96 rounded-xl border border-dark-border bg-dark-bg/95 p-5 shadow-2xl md:p-6">
+          <div className="mb-4 flex flex-col items-center text-center">
+            <div className="mb-3">
+              <LogoIcon size="lg" />
             </div>
-
-            <h1 className="mt-4 text-lg font-semibold">
-              Вход в TestCore
-            </h1>
-
-            <p className="mt-1 text-xs text-text-muted">
-              Панель организатора тестирований
-            </p>
+            <h1 className="text-lg font-semibold text-text-main">Вход в TestCore</h1>
+            <p className="mt-1 text-xs text-text-muted">Единый вход для студентов и организаторов</p>
           </div>
 
-          {/* Форма */}
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-
-            {/* Email */}
+            {/*email*/}
             <div>
-              <label className="mb-1.5 block text-xs text-text-muted">
-                Email
-              </label>
-
+              <label className={labelClass}>Email или логин *</label>
               <input
-                type="email"
+                type="text"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="Введите email"
+                placeholder="Введите email или логин"
                 required
-                className="h-7.5 w-full rounded-md border border-dark-border bg-input-bg px-2.5 text-xs text-text-main outline-none transition-colors placeholder:text-text-muted focus:border-accent"
+                autoComplete="username"
+                className={inputClass}
               />
             </div>
 
-            {/* Пароль */}
+            {/*пароль*/}
             <div>
-              <label className="mb-1.5 block text-xs text-text-muted">
-                Пароль
-              </label>
-
+              <label className={labelClass}>Пароль *</label>
               <input
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Введите пароль"
                 required
-                className="h-7.5 w-full rounded-md border border-dark-border bg-input-bg px-2.5 text-xs text-text-main outline-none transition-colors placeholder:text-text-muted focus:border-accent"
+                autoComplete="current-password"
+                className={inputClass}
               />
             </div>
 
-            {/* Запомнить и восстановление */}
-            <div className="flex items-center justify-between">
+            {/*код сотрудника*/}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="text-xs text-text-muted">Код сотрудника</label>
+                <span className="text-[10px] text-text-muted">необязательно</span>
+              </div>
+              <input
+                type="text"
+                value={employeeCode}
+                onChange={(event) => setEmployeeCode(event.target.value)}
+                placeholder="Только для организаторов"
+                className={inputClass}
+              />
+              <p className="mt-1 text-[10px] text-text-muted">Если вы организатор — введите свой код.</p>
+            </div>
 
+            {/*запомнить и восстановление*/}
+            <div className="flex items-center justify-between gap-2">
               <label className="flex cursor-pointer items-center gap-2 text-xs text-text-muted">
                 <input
                   type="checkbox"
                   checked={remember}
                   onChange={(event) => setRemember(event.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-accent"
+                  className="h-3.5 w-3.5 cursor-pointer accent-accent"
                 />
                 Запомнить
               </label>
-
               <button
                 type="button"
                 onClick={() => setMessage('Для восстановления пароля обратитесь к администратору.')}
-                className="text-xs text-accent transition-colors hover:text-white"
+                className={`text-xs ${linkClass}`}
               >
                 Забыли пароль?
               </button>
             </div>
 
-            {/* Сообщение */}
+            {/*сообщение*/}
             {message && (
-              <p className="text-xs text-[#F0883E]">
+              <div className="rounded-md border border-dark-border bg-dark-panel px-3 py-2 text-xs text-text-muted">
                 {message}
-              </p>
+              </div>
             )}
 
-            {/* Войти */}
-            <button
-              type="submit"
-              className="mt-2 h-9.5 w-full rounded-md bg-accent text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-            >
+            {/*войти*/}
+            <button type="submit" className="mt-1 flex h-9.5 w-full items-center justify-center rounded-md bg-accent text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]">
               Войти
             </button>
           </form>
 
-          {/* Разделитель */}
-          <div className="my-6 flex items-center gap-3">
-
-            <div className="h-px flex-1 bg-dark-border" />
-
-            <span className="text-xs text-text-muted">
-              или
-            </span>
-
-            <div className="h-px flex-1 bg-dark-border" />
-          </div>
-
-          {/* SSO */}
-          <button
-            type="button"
-            onClick={() => setMessage('Вход через SSO пока не настроен.')}
-            className="h-9.5 w-full rounded-md border border-dark-border bg-transparent text-xs text-text-main transition-colors hover:border-accent hover:bg-dark-hover"
-          >
-            Войти через SSO
-          </button>
-
-          {/* Контакт администратора */}
-          <p className="mt-4 text-center text-[11px] text-text-muted">
+          {/*регистрация*/}
+          <div className="mt-3 text-center text-xs text-text-muted">
             Нет аккаунта?{' '}
-            <a
-              href="mailto:admin@testcore.ru"
-              className="text-accent hover:underline"
-            >
-              Связаться с администратором
-            </a>
-          </p>
-        </div>
+            <button type="button" onClick={() => setMessage('Регистрация пока не подключена.')} className={linkClass}>
+              Зарегистрироваться
+            </button>
+          </div>
+        </section>
       </main>
 
-      {/* Футер */}
-      <footer className="flex min-h-33.5 shrink-0 items-center border-t border-dark-hover bg-dark-bg px-6 py-4">
-
-        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between">
-
-          {/* Логотип */}
-          <div className="flex shrink-0 items-center gap-2.5">
-
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent">
-              <svg viewBox="0 0 24 24" className="h-5 w-5">
-                <polygon
-                  points="12,2 20,7 20,17 12,22 4,17 4,7"
-                  fill="#0D1117"
-                />
-              </svg>
-            </div>
-
-            <span className="text-sm font-semibold">
-              testcore
-            </span>
+      {/*подвал*/}
+      <footer className="flex h-20 shrink-0 items-center border-t border-dark-border bg-dark-panel px-5 py-2 md:px-8">
+        <div className="flex w-full items-center justify-between gap-3">
+          <div className="flex shrink-0 items-center gap-2">
+            <LogoIcon size="md" />
+            <span className="text-sm font-semibold">testcore</span>
           </div>
 
-          {/* Команда */}
-          <div className="text-center text-[11px] leading-5 text-text-muted">
-
-            <p>
-              Тимлид: Радыно Екатерина; Аналитик: Гашкова Полина;
-              Дизайнер: Канонерова Анастасия;
-            </p>
-
-            <p>
-              Frontend-разработчик: Дарыбаева Розалина;
-              Backend-разработчик: Протопопов Олег.
-            </p>
-
-            <p className="mt-1 text-[#6E7681]">
-              ©Testcore 2026
-            </p>
+          <div className="text-center text-[10px] leading-4 text-text-muted">
+            <p>Тимлид: Радыно Екатерина; Аналитик: Гашкова Полина; Дизайнер: Канонерова Анастасия;</p>
+            <p>Frontend-разработчик: Дарыбаева Розалина; Backend-разработчик: Протопопов Олег.</p>
+            <p className="mt-0.5 text-[#6E7681]">©Testcore 2026</p>
           </div>
 
           <div className="w-8 shrink-0" />
         </div>
       </footer>
+
     </div>
   );
 };

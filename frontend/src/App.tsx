@@ -1,4 +1,3 @@
-
 import {
   Routes,
   Route,
@@ -16,28 +15,37 @@ import { TestingDetails } from './pages/TestingDetails';
 import { CreateTest } from './pages/CreateTest';
 import { TestDetails } from './pages/TestDetails';
 import { Settings } from './pages/Settings';
+
 import { Results } from './pages/Results';
+import { ResultDetails } from './pages/ResultDetails';
+
 import { Students } from './pages/Students';
+import { StudentDetails } from './pages/StudentDetails';
 
 function App() {
   return (
     <Routes>
-      {/* Авторизация */}
+
+      {/*авторизация*/}
+
       <Route
         path="/login"
         element={<Login />}
       />
 
-      {/* Основное приложение */}
+      {/*основное приложение*/}
+
       <Route element={<DashboardLayout />}>
 
-        {/* Обзор */}
+        {/*обзор*/}
+
         <Route
           path="/"
           element={<About />}
         />
 
-        {/* Тестирования */}
+        {/*тестирования*/}
+
         <Route
           path="/testing"
           element={<Home />}
@@ -53,7 +61,8 @@ function App() {
           element={<TestingDetails />}
         />
 
-        {/* Библиотека тестов */}
+        {/*библиотека тестов*/}
+
         <Route
           path="/tests"
           element={<Tests />}
@@ -69,7 +78,8 @@ function App() {
           element={<TestDetails />}
         />
 
-        {/* Результаты */}
+        {/*результаты*/}
+
         <Route
           path="/results"
           element={<Results />}
@@ -77,28 +87,37 @@ function App() {
 
         <Route
           path="/results/:id"
-          element={<Results />}
+          element={<ResultDetails />}
         />
 
-        {/* Студенты */}
+        {/*студенты*/}
+
         <Route
           path="/students"
           element={<Students />}
         />
 
-        {/* Настройки */}
+        <Route
+          path="/students/:id"
+          element={<StudentDetails />}
+        />
+
+        {/*настройки*/}
+
         <Route
           path="/settings"
           element={<Settings />}
         />
 
-        {/* Неизвестный адрес */}
+        {/*неизвестный адрес*/}
+
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
 
       </Route>
+
     </Routes>
   );
 }
