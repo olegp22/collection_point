@@ -8,15 +8,22 @@ from app.crud.testings import (
     copy_testing,
     create_testing,
     delete_testing,
+    get_admin_preview_step,
     get_testing_by_id,
     get_testings,
     publish_testing,
     remove_test_from_testing,
     reorder_testing_tests,
+    submit_admin_preview_step,
     update_testing,
 )
 from app.db.session import get_db
 from app.models.enums import TestingStatus
+from app.schemas.preview import (
+    AdminPreviewStepResponse,
+    AdminPreviewSubmitRequest,
+    AdminPreviewSubmitResponse,
+)
 from app.schemas.testings import (
     TestingCreate,
     TestingDetailResponse,
@@ -210,4 +217,40 @@ async def remove_test_from_testing_api(
         )
 
     return remove_test_from_testing(db, testingId, testId)
+
+
+@testings_router.get("/{testingId}/admin-preview", response_model=AdminPreviewStepResponse)
+async def admin_preview_step_api(
+    testingId: int,
+    testing_test_id: int | None = Query(default=None),
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на предпросмотр тестирования",
+        )
+
+    return get_admin_preview_step(db, testingId, testing_test_id=testing_test_id)
+
+
+@testings_router.post(
+    "/{testingId}/admin-preview/submit",
+    response_model=AdminPreviewSubmitResponse,
+)
+async def admin_preview_submit_api(
+    testingId: int,
+    data: AdminPreviewSubmitRequest,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на пробное прохождение тестирования",
+        )
+
+    return submit_admin_preview_step(db, testingId, data)
+
 

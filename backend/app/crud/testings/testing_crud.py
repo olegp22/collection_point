@@ -8,6 +8,8 @@ from app.schemas.testings import TestingCreate, TestingUpdate
 from .validators import (
     build_transition_schemas,
     ensure_not_deleted,
+    get_test_max_scores,
+    validate_passing_scores,
     validate_single_entry,
     validate_transitions,
 )
@@ -49,7 +51,10 @@ def create_testing(db: Session, testing: TestingCreate):
             detail=f"Тесты с id {sorted(missing_ids)} не найдены",
         )
 
-    validate_transitions(len(testing.tests), testing.transitions)
+    max_scores = get_test_max_scores(db, test_ids)
+    validate_passing_scores(testing.tests, max_scores)
+    step_max_scores = [max_scores[item.test_id] for item in testing.tests]
+    validate_transitions(len(testing.tests), testing.transitions, step_max_scores)
 
     step_objs = [
         models.TestingTest(
@@ -226,8 +231,16 @@ def publish_testing(db: Session, testing_id: int):
             detail=f"Нельзя опубликовать тестирование: в тестах {empty_test_ids} нет вопросов",
         )
 
+    max_scores = get_test_max_scores(db, {step.test_id for step in steps})
+    validate_passing_scores(steps, max_scores)
+
     step_index = {step.id: idx for idx, step in enumerate(steps)}
-    validate_transitions(len(steps), build_transition_schemas(db_testing.transitions, step_index))
+    step_max_scores = [max_scores[step.test_id] for step in steps]
+    validate_transitions(
+        len(steps),
+        build_transition_schemas(db_testing.transitions, step_index),
+        step_max_scores,
+    )
 
     adjacency: dict[int, set[int]] = defaultdict(set)
     for tr in db_testing.transitions:

@@ -12,6 +12,8 @@ from .validators import (
     build_transition_schemas,
     ensure_not_deleted,
     ensure_steps_exist,
+    get_test_max_scores,
+    validate_passing_scores,
     validate_single_entry,
     validate_transitions,
 )
@@ -62,7 +64,12 @@ def add_test_to_testing(db: Session, testing_id: int, data: TestingTestAdd):
         )
         for tr in data.outgoing_transitions
     )
-    validate_transitions(len(existing_steps) + 1, all_transitions)
+    all_test_ids = {step.test_id for step in existing_steps} | {data.test_id}
+    max_scores = get_test_max_scores(db, all_test_ids)
+    validate_passing_scores([data], max_scores)
+
+    step_max_scores = [max_scores[step.test_id] for step in existing_steps] + [max_scores[data.test_id]]
+    validate_transitions(len(existing_steps) + 1, all_transitions, step_max_scores)
 
     if data.order_index is not None:
         order_index = data.order_index
@@ -220,7 +227,13 @@ def reorder_testing_tests(
                 ),
             )
 
-    validate_transitions(len(req_ids), build_transition_schemas(transitions_to_check, step_index))
+    max_scores = get_test_max_scores(db, {steps_by_id[sid].test_id for sid in req_ids})
+    step_max_scores = [max_scores[steps_by_id[sid].test_id] for sid in req_ids]
+    validate_transitions(
+        len(req_ids),
+        build_transition_schemas(transitions_to_check, step_index),
+        step_max_scores,
+    )
 
     for item in data.items:
         step = steps_by_id[item.testing_test_id]
