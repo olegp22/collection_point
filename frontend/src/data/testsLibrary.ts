@@ -1,3 +1,4 @@
+
 export interface TestOption {
   id: string;
   text: string;
@@ -51,10 +52,12 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
     questionsCount: 5,
     usedIn: 2,
     modifiedDate: '15.05.2025',
-    description: 'Тест на базовые структуры данных: массивы, списки, деревья и алгоритмы сортировки.',
+    description:
+      'Тест на базовые структуры данных: массивы, списки, деревья и алгоритмы сортировки.',
     speciality: 'Аналитик',
     status: 'Опубликован',
-    instruction: '1. Внимательно читайте условия.\n2. На тест отводится 30 минут.\n3. Можно возвращаться к вопросам.\n4. Обязательные отмечены ★.',
+    instruction:
+      '1. Внимательно читайте условия.\n2. На тест отводится 30 минут.\n3. Можно возвращаться к вопросам.\n4. Обязательные отмечены ★.',
     questions: [
       {
         id: 1,
@@ -63,7 +66,11 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
         points: 5,
         isRequired: true,
         options: [
-          { id: 'o1', text: 'Работает только с отсортированным массивом', isCorrect: true },
+          {
+            id: 'o1',
+            text: 'Работает только с отсортированным массивом',
+            isCorrect: true,
+          },
           { id: 'o2', text: 'Имеет сложность O(n)', isCorrect: false },
         ],
       },
@@ -109,12 +116,16 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
       },
       {
         id: 5,
-        text: 'Что такое дейкстра?',
+        text: 'Что такое алгоритм Дейкстры?',
         type: 'single',
         points: 6,
         isRequired: false,
         options: [
-          { id: 'o1', text: 'Алгоритм поиска кратчайшего пути', isCorrect: true },
+          {
+            id: 'o1',
+            text: 'Алгоритм поиска кратчайшего пути',
+            isCorrect: true,
+          },
           { id: 'o2', text: 'Структура данных', isCorrect: false },
         ],
       },
@@ -128,10 +139,12 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
     questionsCount: 0,
     usedIn: 1,
     modifiedDate: '14.05.2025',
-    description: 'Проверка знаний основ SQL: написание запросов с использованием SELECT, JOIN и агрегатных функций.',
+    description:
+      'Проверка знаний основ SQL: написание запросов с использованием SELECT, JOIN и агрегатных функций.',
     speciality: 'Аналитик',
     status: 'Опубликован',
-    instruction: '1. В тесте 10 вопросов.\n2. Время на прохождение — 20 минут.\n3. Можно использовать черновик.\n4. Запрещено пользоваться поисковиками.',
+    instruction:
+      '1. В тесте 10 вопросов.\n2. Время на прохождение — 20 минут.\n3. Можно использовать черновик.\n4. Запрещено пользоваться поисковиками.',
     questions: [],
   },
   {
@@ -142,10 +155,12 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
     questionsCount: 0,
     usedIn: null,
     modifiedDate: '10.05.2025',
-    description: 'Базовый тест по языку Python: типы данных, циклы, функции и работа с коллекциями.',
+    description:
+      'Базовый тест по языку Python: типы данных, циклы, функции и работа с коллекциями.',
     speciality: 'Программист',
     status: 'Черновик',
-    instruction: '1. Внимательно читайте код перед ответом.\n2. На тест отводится 45 минут.\n3. Каждый вопрос оценивается в 1 балл.',
+    instruction:
+      '1. Внимательно читайте код перед ответом.\n2. На тест отводится 45 минут.\n3. Каждый вопрос оценивается в 1 балл.',
     questions: [],
   },
   {
@@ -156,10 +171,54 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
     questionsCount: 0,
     usedIn: 1,
     modifiedDate: '05.05.2025',
-    description: 'Тест на знание основ менеджмента, методов коммуникации в команде и разрешения конфликтов.',
+    description:
+      'Тест на знание основ менеджмента, методов коммуникации в команде и разрешения конфликтов.',
     speciality: 'Тимлид',
     status: 'Архив',
-    instruction: '1. Тест состоит из 25 вопросов.\n2. Время не ограничено.\n3. Можно менять ответы до завершения теста.',
+    instruction:
+      '1. Тест состоит из 25 вопросов.\n2. Время не ограничено.\n3. Можно менять ответы до завершения теста.',
     questions: [],
   },
 ];
+
+const STORAGE_KEY = 'testcore_tests';
+
+export const getTestsLibraryData = (): TestLibraryItem[] => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (saved) {
+      const parsed = JSON.parse(saved);
+
+      if (Array.isArray(parsed)) {
+        return parsed as TestLibraryItem[];
+      }
+    }
+  } catch (error) {
+    console.error('Ошибка загрузки библиотеки тестов:', error);
+  }
+
+  return mockTestsLibraryData;
+};
+
+export const saveTestsLibraryData = (tests: TestLibraryItem[]) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(tests));
+};
+
+export const getTestById = (id: number): TestLibraryItem | undefined => {
+  return getTestsLibraryData().find((test) => test.id === id);
+};
+
+export const saveTestLibraryItem = (
+  updatedTest: TestLibraryItem,
+): TestLibraryItem[] => {
+  const tests = getTestsLibraryData();
+
+  const updatedTests = tests.map((test) =>
+    test.id === updatedTest.id ? updatedTest : test,
+  );
+
+  saveTestsLibraryData(updatedTests);
+
+  return updatedTests;
+};
