@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.config import FRONTEND_URL
 from app.db.session import Base
 from .enums import TestingStatus
 from typing import TYPE_CHECKING
@@ -35,6 +36,13 @@ class Testing(Base):
         server_default="draft",
         nullable=False,
     )
+    invite_code: Mapped[str | None] = mapped_column(Text, unique=True, nullable=True)
+
+    @property
+    def invite_url(self) -> str | None:
+        if not self.invite_code:
+            return None
+        return f"{FRONTEND_URL}/join/{self.invite_code}"
 
     test_links: Mapped[list["TestingTest"]] = relationship(
         back_populates="testing",
@@ -63,6 +71,7 @@ class TestingTest(Base):
     is_entry: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=1, server_default="1") #порядок тестов в тестиование 
     time_limit_test: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    attempts_limit: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     passing_score: Mapped[int] = mapped_column(Integer, nullable=False)# порого прохождения теста в этом тестирование 
     time_start: Mapped[object] = mapped_column(DateTime, server_default=func.current_timestamp())
 

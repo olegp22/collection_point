@@ -1,7 +1,7 @@
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.enums import TestingStatus
+from app.models.enums import AssignmentStatus, TestingStatus
 
 
 class TestingTestCreate(BaseModel):
@@ -99,8 +99,18 @@ class TestingResponse(BaseModel):
     name: str
     description: str | None
     status: TestingStatus
+    invite_code: str | None = None
+    invite_url: str | None = None
 
 
 class TestingDetailResponse(TestingResponse):
     tests: list[TestingTestResponse] = Field(validation_alias="test_links")
     transitions: list[TestingTransitionResponse]
+
+
+class JoinTestingResponse(BaseModel):
+    assignment_id: int
+    testing_id: int
+    testing_name: str
+    status: AssignmentStatus
+    already_joined: bool

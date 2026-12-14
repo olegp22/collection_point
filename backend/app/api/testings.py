@@ -11,7 +11,9 @@ from app.crud.testings import (
     get_admin_preview_step,
     get_testing_by_id,
     get_testings,
+    join_testing_by_invite,
     publish_testing,
+    regenerate_invite_code,
     remove_test_from_testing,
     reorder_testing_tests,
     submit_admin_preview_step,
@@ -25,6 +27,7 @@ from app.schemas.preview import (
     AdminPreviewSubmitResponse,
 )
 from app.schemas.testings import (
+    JoinTestingResponse,
     TestingCreate,
     TestingDetailResponse,
     TestingResponse,
@@ -165,6 +168,30 @@ async def publish_testing_api(
         )
 
     return publish_testing(db, testingId)
+
+
+@testings_router.post("/{testingId}/regenerate-link", response_model=TestingResponse)
+async def regenerate_invite_link_api(
+    testingId: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав на обновление ссылки приглашения",
+        )
+
+    return regenerate_invite_code(db, testingId)
+
+
+@testings_router.post("/join/{invite_code}", response_model=JoinTestingResponse)
+async def join_testing_api(
+    invite_code: str,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return join_testing_by_invite(db, invite_code, current_user)
 
 
 @testings_router.post(

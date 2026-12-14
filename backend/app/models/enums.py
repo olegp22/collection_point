@@ -42,3 +42,8 @@ class AssignmentStatus(str, Enum):
 class AssignmentSource(str, Enum):
     automatically = "automatically"
     manually = "manually"
+
+
+class TestingAttemptStatus(str, Enum):
+    in_progress = "in_progress"
+    completed = "completed"

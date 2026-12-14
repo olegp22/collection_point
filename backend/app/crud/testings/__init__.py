@@ -5,7 +5,9 @@ from .testing_crud import (
     delete_testing,
     get_testing_by_id,
     get_testings,
+    join_testing_by_invite,
     publish_testing,
+    regenerate_invite_code,
     update_testing,
 )
 from .testing_tests_crud import (
@@ -27,7 +29,9 @@ __all__ = [
     "get_admin_preview_step",
     "get_testing_by_id",
     "get_testings",
+    "join_testing_by_invite",
     "publish_testing",
+    "regenerate_invite_code",
     "remove_test_from_testing",
     "reorder_testing_tests",
     "submit_admin_preview_step",
