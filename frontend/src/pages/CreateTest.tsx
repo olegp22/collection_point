@@ -1,18 +1,47 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  useMemo,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  BookOpen,
+  ChevronRight,
   Search,
-  Plus,
   X,
-  Eye,
-  EyeOff,
-  ChevronUp,
-  ChevronDown,
-  Check,
-  AlertTriangle,
 } from 'lucide-react';
 
+import { NumberStepper } from '../components/NumberStepper';
+import {
+  MatchingQuestionEditor,
+  MultipleChoiceQuestionEditor,
+  ParameterizedTaskEditor,
+  ParameterizedTaskMismatchAlert,
+  ParameterizedTaskPreview,
+  SequenceQuestionEditor,
+  SingleChoiceQuestionEditor,
+  TextAnswerQuestionEditor,
+} from '../components/question-editors';
+import type {
+  ChoiceEditorOption,
+  MatchingEditorPair,
+  SequenceEditorItem,
+} from '../components/question-editors';
 import { mockSpecialities } from '../data/specialities';
+import {
+  getQuestionBank,
+  createDefaultParameterizedTask,
+  questionTypes,
+  saveQuestionBank,
+  type Answer,
+  type MatchingPair,
+  type Question,
+  type QuestionBankEntry,
+  type QuestionType,
+  type SequenceItem,
+} from '../data/questionBank';
+import { QuestionBank } from './QuestionBank';
 
 const inputClass =
   'h-9 w-full rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent';
@@ -20,7 +49,7 @@ const inputClass =
 const textareaClass =
   'w-full resize-y rounded-md border border-dark-border bg-input-bg px-3 py-2 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent';
 
-const labelClass = 'mb-1.5 block text-xs text-text-muted';
+const labelClass = 'mb-1.5 block text-[11px] text-text-muted';
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <div>
@@ -29,72 +58,53 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-const SectionHeader = ({
-  title,
-  buttonLabel,
-  onClick,
-}: {
-  title: string;
-  buttonLabel: string;
-  onClick: () => void;
-}) => (
-  <div className="mb-2 flex items-center justify-between">
-    <label className={labelClass}>{title}</label>
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-7 items-center gap-1 rounded-md border border-dark-border bg-dark-panel px-2 text-xs text-text-main hover:bg-dark-hover"
-    >
-      <Plus size={13} />
-      {buttonLabel}
-    </button>
-  </div>
-);
+const questionTypeMarks: Record<QuestionType, string> = {
+  single: '●',
+  multiple: '◉',
+  text: 'T',
+  matching: '⇄',
+  sequence: '≡',
+  parameterized: '{x}',
+};
 
-type QuestionType =
-  | 'single'
-  | 'multiple'
-  | 'text'
-  | 'number'
-  | 'matching'
-  | 'sequence';
+const questionEditorInputClass =
+  'h-[34px] w-full rounded-md border border-dark-border bg-input-bg px-3 text-sm text-text-main outline-none focus:border-accent';
 
-interface Answer {
-  id: number;
+const questionEditorTextareaClass =
+  'min-h-16 w-full resize-y rounded-md border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent';
+
+type PreviewResponse = {
+  selectedAnswerIds: number[];
   text: string;
-  correct: boolean;
-}
-
-interface MatchingPair {
-  id: number;
-  left: string;
-  right: string;
-}
-
-interface SequenceItem {
-  id: number;
-  text: string;
-}
-
-interface Question {
-  id: number;
-  title: string;
-  type: QuestionType;
-  text: string;
-  answers: Answer[];
-  pairs: MatchingPair[];
-  sequenceItems: SequenceItem[];
-  shuffle: boolean;
-  points: number;
-  required: boolean;
-}
-
-type PublicationStatus = 'draft' | 'published' | 'archive';
-type PreviewMode = 'closed' | 'start' | 'passing';
+  matching: Record<number, string>;
+  sequenceIds: number[];
+};
 
 let nextId = 100;
 
 const createId = () => nextId++;
+
+const cloneQuestion = (question: Question): Question => ({
+  ...question,
+  id: createId(),
+  answers: question.answers.map((answer) => ({ ...answer, id: createId() })),
+  pairs: question.pairs.map((pair) => ({ ...pair, id: createId() })),
+  sequenceItems: question.sequenceItems.map((item) => ({
+    ...item,
+    id: createId(),
+  })),
+  parameterizedTask: question.parameterizedTask
+    ? {
+        ...question.parameterizedTask,
+        parameters: question.parameterizedTask.parameters.map((parameter) => ({
+          ...parameter,
+          allowedValues: parameter.allowedValues
+            ? [...parameter.allowedValues]
+            : undefined,
+        })),
+      }
+    : undefined,
+});
 
 const createAnswers = (): Answer[] => [
   { id: createId(), text: '', correct: true },
@@ -195,29 +205,20 @@ const initialQuestions: Question[] = [
   },
 ];
 
-const questionTypes: { value: QuestionType; label: string }[] = [
-  { value: 'single', label: 'Один ответ' },
-  { value: 'multiple', label: 'Несколько ответов' },
-  { value: 'text', label: 'Текстовый ответ' },
-  { value: 'number', label: 'Числовой ответ' },
-  { value: 'matching', label: 'Соотнесение' },
-  { value: 'sequence', label: 'Последовательность' },
-];
+const getTestCountLabel = (count: number) => {
+  const remainder = count % 10;
 
-const statusOptions: { value: PublicationStatus; label: string }[] = [
-  { value: 'draft', label: 'Черновик' },
-  { value: 'published', label: 'Опубликован' },
-  { value: 'archive', label: 'Архив' },
-];
+  return remainder === 1 && count % 100 !== 11 ? 'тесте' : 'тестах';
+};
 
-const formatTime = (seconds: number) => {
-  const safe = Math.max(0, seconds);
-  const minutes = Math.floor(safe / 60);
-  const remainingSeconds = safe % 60;
+const getQuestionCountLabel = (count: number) => {
+  const lastTwoDigits = count % 100;
+  const lastDigit = count % 10;
 
-  return `${String(minutes).padStart(2, '0')}:${String(
-    remainingSeconds,
-  ).padStart(2, '0')}`;
+  if (lastTwoDigits >= 11 && lastTwoDigits <= 14) return 'вопросов';
+  if (lastDigit === 1) return 'вопрос';
+  if (lastDigit >= 2 && lastDigit <= 4) return 'вопроса';
+  return 'вопросов';
 };
 
 export const CreateTest = () => {
@@ -235,42 +236,45 @@ export const CreateTest = () => {
   const [description, setDescription] = useState('');
   const [step, setStep] = useState(1);
 
-  const steps = ['Основное', 'Вопросы', 'Публикация'];
+  const steps = ['Основное', 'Вопросы', 'Оценка', 'Публикация'];
 
   const [questions, setQuestions] = useState<Question[]>(initialQuestions);
   const [activeQuestionId, setActiveQuestionId] = useState(4);
+  const [testInstanceId] = useState(
+    () => `${Date.now()}-${createId()}`,
+  );
+  const [questionBank, setQuestionBank] =
+    useState<QuestionBankEntry[]>(getQuestionBank);
+  const [showQuestionBank, setShowQuestionBank] = useState(false);
   const [search, setSearch] = useState('');
   const [showPreview, setShowPreview] = useState(true);
+  const [previewResponses, setPreviewResponses] = useState<
+    Record<number, PreviewResponse>
+  >({});
+  const [draggedPreviewSequenceId, setDraggedPreviewSequenceId] = useState<
+    number | null
+  >(null);
   const [saved, setSaved] = useState(false);
-
-  // Параметры публикации
-  const [publicationStatus, setPublicationStatus] =
-    useState<PublicationStatus>('draft');
-  const [passingScore] = useState<number>(70);
-  const [timeLimit] = useState<string>('');
-
-  // Предпросмотр
-  const [previewMode, setPreviewMode] = useState<PreviewMode>('closed');
-  const [previewFinished, setPreviewFinished] = useState(false);
-
-  // Состояние прохождения предпросмотра
-  const [previewStep, setPreviewStep] = useState(0);
-  const [previewSeconds, setPreviewSeconds] = useState(30 * 60);
-  const [previewSingle, setPreviewSingle] = useState<Record<number, number>>({});
-  const [previewMultiple, setPreviewMultiple] = useState<
-    Record<number, number[]>
-  >({});
-  const [previewText, setPreviewText] = useState<Record<number, string>>({});
-  const [previewMatching, setPreviewMatching] = useState<
-    Record<number, Record<number, string>>
-  >({});
-  const [previewSequence, setPreviewSequence] = useState<
-    Record<number, number[]>
-  >({});
-
+  const [showSaveConfirmation, setShowSaveConfirmation] = useState(false);
+  const [showUsedInTestsPopover, setShowUsedInTestsPopover] = useState(false);
+  const [draggedQuestionId, setDraggedQuestionId] = useState<number | null>(
+    null,
+  );
   const activeQuestion =
     questions.find((question) => question.id === activeQuestionId) ??
     questions[0];
+  const activeBankEntry = activeQuestion?.bankSourceKey
+    ? questionBank.find(
+        (entry) =>
+          (entry.sourceKey ?? `bank:${entry.id}`) ===
+          activeQuestion.bankSourceKey,
+      )
+    : undefined;
+  const activeBankTests = activeBankEntry?.usedInTests ?? [];
+  const unlistedBankTestCount = Math.max(
+    0,
+    (activeBankEntry?.usedIn ?? 0) - activeBankTests.length,
+  );
 
   const filteredQuestions = useMemo(() => {
     const value = search.toLowerCase().trim();
@@ -287,18 +291,149 @@ export const CreateTest = () => {
     0,
   );
 
-  // Пункты проверки перед публикацией
-  const isTitleSet = title.trim().length > 0;
-  const areQuestionsFilled = questions.length > 0;
-  const isPassingScoreSet = passingScore > 0;
-  const isTimeLimitSet = timeLimit.trim().length > 0;
+  const updatePreviewResponse = (
+    questionId: number,
+    updates: Partial<PreviewResponse>,
+  ) => {
+    setPreviewResponses((previous) => {
+      const current = previous[questionId] ?? {
+        selectedAnswerIds: [],
+        text: '',
+        matching: {},
+        sequenceIds: [],
+      };
 
-  // Данные для предпросмотра
-  const previewTitle = title.trim() || 'Основы алгоритмов';
-  const specialityTitle =
-    mockSpecialities.find((item) => item.value === speciality)?.title ??
-    'Аналитик';
-  const previewTimeMin = timeLimit.trim() ? Number(timeLimit) : 30;
+      return {
+        ...previous,
+        [questionId]: { ...current, ...updates },
+      };
+    });
+  };
+
+  const persistQuestionBank = (entries: QuestionBankEntry[]) => {
+    saveQuestionBank(entries);
+    setQuestionBank(entries);
+  };
+
+  const saveActiveQuestionToBank = () => {
+    if (!activeQuestion) return;
+
+    const sourceKey =
+      activeQuestion.bankSourceKey ??
+      `${testInstanceId}:${activeQuestion.id}`;
+    const questionToSave = { ...activeQuestion, bankSourceKey: sourceKey };
+    const existingEntry = questionBank.find(
+      (entry) =>
+        (entry.sourceKey ?? `bank:${entry.id}`) === sourceKey,
+    );
+    const updatedAt = new Date().toISOString();
+    const updatedEntries = existingEntry
+      ? questionBank.map((entry) =>
+          entry.id === existingEntry.id
+            ? {
+                ...entry,
+                sourceKey,
+                question: cloneQuestion(questionToSave),
+                updatedAt,
+              }
+            : entry,
+        )
+      : [
+          ...questionBank,
+          {
+            id: `${Date.now()}-${createId()}`,
+            sourceKey,
+            question: cloneQuestion(questionToSave),
+            topic: 'Без темы',
+            usedIn: 0,
+            updatedAt,
+            archived: false,
+          },
+        ];
+
+    persistQuestionBank(updatedEntries);
+    setQuestions((previous) =>
+      previous.map((question) =>
+        question.id === activeQuestion.id ? questionToSave : question,
+      ),
+    );
+    setSaved(true);
+  };
+
+  const requestSaveActiveQuestion = () => {
+    if (!activeQuestion) return;
+
+    const sourceKey =
+      activeQuestion.bankSourceKey ??
+      `${testInstanceId}:${activeQuestion.id}`;
+    const alreadyInBank = questionBank.some(
+      (entry) => (entry.sourceKey ?? `bank:${entry.id}`) === sourceKey,
+    );
+
+    if (alreadyInBank) {
+      setShowSaveConfirmation(true);
+      return;
+    }
+
+    saveActiveQuestionToBank();
+  };
+
+  const confirmSaveActiveQuestion = () => {
+    saveActiveQuestionToBank();
+    setShowSaveConfirmation(false);
+  };
+
+  const addBankQuestionsToTest = (ids: string[]) => {
+    const selectedEntries = questionBank.filter((entry) =>
+      ids.includes(entry.id),
+    );
+    const addedQuestions = selectedEntries.map((entry) =>
+      cloneQuestion({
+        ...entry.question,
+        bankSourceKey:
+          entry.sourceKey ??
+          entry.question.bankSourceKey ??
+          `bank:${entry.id}`,
+      }),
+    );
+
+    if (addedQuestions.length === 0) return;
+
+    setQuestions((previous) => [...previous, ...addedQuestions]);
+    setActiveQuestionId(addedQuestions[0].id);
+    setSearch('');
+    setSaved(false);
+    setShowQuestionBank(false);
+  };
+
+  const updateQuestionBankArchive = (ids: string[], archived: boolean) => {
+    const selectedIds = new Set(ids);
+    persistQuestionBank(
+      questionBank.map((entry) =>
+        selectedIds.has(entry.id)
+          ? { ...entry, archived, updatedAt: new Date().toISOString() }
+          : entry,
+      ),
+    );
+  };
+
+  const deleteQuestionBankEntries = (ids: string[]) => {
+    const confirmed = window.confirm(
+      `Удалить выбранные вопросы из банка (${ids.length})?`,
+    );
+
+    if (!confirmed) return;
+
+    const selectedIds = new Set(ids);
+    persistQuestionBank(
+      questionBank.filter((entry) => !selectedIds.has(entry.id)),
+    );
+  };
+
+  const startNewBankQuestion = () => {
+    setShowQuestionBank(false);
+    addQuestion();
+  };
 
   const updateQuestion = (updates: Partial<Question>) => {
     setSaved(false);
@@ -349,7 +484,17 @@ export const CreateTest = () => {
     }
   };
 
-  const changeType = (type: QuestionType) => updateQuestion({ type });
+  const changeType = (type: QuestionType) => {
+    if ((activeBankEntry?.usedIn ?? 0) > 0) return;
+
+    updateQuestion({
+      type,
+      ...(type === 'parameterized' &&
+        !activeQuestion.parameterizedTask && {
+          parameterizedTask: createDefaultParameterizedTask(),
+        }),
+    });
+  };
 
   const updateAnswer = (id: number, updates: Partial<Answer>) => {
     const answers = activeQuestion.answers.map((answer) => {
@@ -363,6 +508,7 @@ export const CreateTest = () => {
     updateQuestion({ answers });
   };
 
+  // Обновление единственного правильного ответа для текстового вопроса
   const updateExpectedAnswer = (text: string) => {
     const answer = activeQuestion.answers[0];
 
@@ -392,14 +538,6 @@ export const CreateTest = () => {
     });
   };
 
-  const updatePair = (id: number, updates: Partial<MatchingPair>) => {
-    updateQuestion({
-      pairs: activeQuestion.pairs.map((pair) =>
-        pair.id === id ? { ...pair, ...updates } : pair,
-      ),
-    });
-  };
-
   const addPair = () => {
     updateQuestion({
       pairs: [
@@ -414,14 +552,6 @@ export const CreateTest = () => {
 
     updateQuestion({
       pairs: activeQuestion.pairs.filter((pair) => pair.id !== id),
-    });
-  };
-
-  const updateSequenceItem = (id: number, text: string) => {
-    updateQuestion({
-      sequenceItems: activeQuestion.sequenceItems.map((item) =>
-        item.id === id ? { ...item, text } : item,
-      ),
     });
   };
 
@@ -444,158 +574,122 @@ export const CreateTest = () => {
     });
   };
 
-  const moveSequenceItem = (index: number, direction: -1 | 1) => {
-    const items = [...activeQuestion.sequenceItems];
-    const newIndex = index + direction;
-
-    if (newIndex < 0 || newIndex >= items.length) return;
-
-    [items[index], items[newIndex]] = [items[newIndex], items[index]];
-
-    updateQuestion({ sequenceItems: items });
-  };
-
-  const handleFinish = () => navigate(returnTo);
-
-  const resetPreviewPassing = () => {
-    setPreviewStep(0);
-    setPreviewSeconds(previewTimeMin * 60);
-    setPreviewSingle({});
-    setPreviewMultiple({});
-    setPreviewText({});
-    setPreviewMatching({});
-    setPreviewSequence({});
-    setPreviewFinished(false);
-  };
-
-  const openPreview = () => {
-    resetPreviewPassing();
-    setPreviewMode('start');
-  };
-
-  const closePreview = () => {
-    setPreviewMode('closed');
-    setPreviewFinished(false);
-  };
-
-  const startPreviewPassing = () => {
-    resetPreviewPassing();
-    setPreviewMode('passing');
-  };
-
-  const handleConfirmPublish = () => {
-    setPreviewMode('closed');
-    handleFinish();
-  };
-
-  // Таймер предпросмотра
-  useEffect(() => {
-    if (previewMode !== 'passing' || previewFinished) return;
-
-    const timer = window.setInterval(() => {
-      setPreviewSeconds((previous) => Math.max(0, previous - 1));
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [previewMode, previewFinished]);
-
-  // Автозавершение по таймеру в предпросмотре
-  useEffect(() => {
-    if (previewMode === 'passing' && previewSeconds === 0 && !previewFinished) {
-      setPreviewFinished(true);
-    }
-  }, [previewMode, previewSeconds, previewFinished]);
-
-  // ---------- Помощники предпросмотра прохождения ----------
-
-  const currentPreviewQuestion =
-    questions[Math.min(previewStep, questions.length - 1)];
-
-  const isPreviewQuestionAnswered = (question: Question): boolean => {
-    if (question.type === 'single') {
-      return previewSingle[question.id] !== undefined;
-    }
-    if (question.type === 'multiple') {
-      return (previewMultiple[question.id] ?? []).length > 0;
-    }
-    if (question.type === 'text' || question.type === 'number') {
-      return (previewText[question.id] ?? '').trim().length > 0;
-    }
-    if (question.type === 'matching') {
-      const current = previewMatching[question.id] ?? {};
-      return Object.values(current).filter(Boolean).length > 0;
-    }
-    if (question.type === 'sequence') {
-      return (previewSequence[question.id] ?? []).length > 0;
-    }
-    return false;
-  };
-
-  const previewAnsweredCount = questions.filter(isPreviewQuestionAnswered).length;
-  const previewProgressPercent =
-    questions.length > 0
-      ? Math.round((previewAnsweredCount / questions.length) * 100)
-      : 0;
-
-  const selectPreviewSingle = (questionId: number, answerId: number) => {
-    setPreviewSingle((prev) => ({ ...prev, [questionId]: answerId }));
-  };
-
-  const togglePreviewMultiple = (questionId: number, answerId: number) => {
-    setPreviewMultiple((prev) => {
-      const current = prev[questionId] ?? [];
-      const next = current.includes(answerId)
-        ? current.filter((id) => id !== answerId)
-        : [...current, answerId];
-      return { ...prev, [questionId]: next };
-    });
-  };
-
-  const setPreviewTextValue = (questionId: number, value: string) => {
-    setPreviewText((prev) => ({ ...prev, [questionId]: value }));
-  };
-
-  const setPreviewMatchingValue = (
+  const handleQuestionDragStart = (
+    event: DragEvent<HTMLButtonElement>,
     questionId: number,
-    pairId: number,
-    value: string,
   ) => {
-    setPreviewMatching((prev) => ({
-      ...prev,
-      [questionId]: {
-        ...(prev[questionId] ?? {}),
-        [pairId]: value,
-      },
-    }));
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(questionId));
+    setDraggedQuestionId(questionId);
   };
 
-  const getPreviewSequenceOrder = (question: Question): number[] => {
-    const existing = previewSequence[question.id];
-    if (existing && existing.length > 0) return existing;
-    return question.sequenceItems.map((item) => item.id);
-  };
-
-  const movePreviewSequence = (
-    question: Question,
-    index: number,
-    direction: -1 | 1,
+  const reorderQuestions = (
+    targetId: number,
+    position: 'before' | 'after',
   ) => {
-    const current = getPreviewSequenceOrder(question);
-    const target = index + direction;
-    if (target < 0 || target >= current.length) return;
+    if (draggedQuestionId === null || draggedQuestionId === targetId) return;
 
-    const next = [...current];
-    [next[index], next[target]] = [next[target], next[index]];
+    setQuestions((current) => {
+      const sourceIndex = current.findIndex(
+        (question) => question.id === draggedQuestionId,
+      );
+      const targetIndex = current.findIndex(
+        (question) => question.id === targetId,
+      );
+      if (sourceIndex < 0 || targetIndex < 0) return current;
 
-    setPreviewSequence((prev) => ({ ...prev, [question.id]: next }));
+      const reordered = [...current];
+      const [draggedQuestion] = reordered.splice(sourceIndex, 1);
+      const insertionIndex =
+        targetIndex + (position === 'after' ? 1 : 0) -
+        (sourceIndex < targetIndex ? 1 : 0);
+      reordered.splice(insertionIndex, 0, draggedQuestion);
+      return reordered;
+    });
+    setDraggedQuestionId(null);
   };
 
-  const Preview = () => {
+  const handleFinish = () => {
+    const sourceKeys = new Set<string>();
+    questions.forEach((question) => {
+      if (question.bankSourceKey) sourceKeys.add(question.bankSourceKey);
+    });
+
+    const testName = title.trim() || 'Новый тест';
+    let usageChanged = false;
+    const updatedEntries = questionBank.map((entry) => {
+      const sourceKey =
+        entry.sourceKey ?? entry.question.bankSourceKey ?? `bank:${entry.id}`;
+      if (!sourceKeys.has(sourceKey)) return entry;
+
+      const usedInTests = entry.usedInTests ?? [];
+      if (usedInTests.some((test) => test.id === testInstanceId)) {
+        return entry;
+      }
+
+      usageChanged = true;
+      return {
+        ...entry,
+        usedIn: entry.usedIn + 1,
+        usedInTests: [
+          ...usedInTests,
+          {
+            id: testInstanceId,
+            title: testName,
+            speciality:
+              mockSpecialities.find((item) => item.value === speciality)
+                ?.title ?? speciality,
+            questionCount: questions.length,
+          },
+        ],
+        updatedAt: new Date().toISOString(),
+      };
+    });
+
+    if (usageChanged) persistQuestionBank(updatedEntries);
+    navigate(returnTo);
+  };
+
+  const renderPreview = () => {
     if (!activeQuestion) return null;
 
     const questionNumber =
       questions.findIndex((q) => q.id === activeQuestion.id) + 1;
     const type = activeQuestion.type;
+    const response = previewResponses[activeQuestion.id] ?? {
+      selectedAnswerIds: [],
+      text: '',
+      matching: {},
+      sequenceIds: [],
+    };
+    const currentSequenceIds = activeQuestion.sequenceItems.map(
+      (item) => item.id,
+    );
+    const sequenceIds = [
+      ...response.sequenceIds.filter((id) => currentSequenceIds.includes(id)),
+      ...currentSequenceIds.filter((id) => !response.sequenceIds.includes(id)),
+    ];
+    const previewSequenceItems = sequenceIds
+      .map((id) => activeQuestion.sequenceItems.find((item) => item.id === id))
+      .filter((item): item is SequenceItem => Boolean(item));
+
+    const movePreviewSequenceItem = (targetId: number) => {
+      if (draggedPreviewSequenceId === null) return;
+
+      const sourceIndex = sequenceIds.indexOf(draggedPreviewSequenceId);
+      const targetIndex = sequenceIds.indexOf(targetId);
+      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+        return;
+      }
+
+      const nextSequenceIds = [...sequenceIds];
+      const [movedId] = nextSequenceIds.splice(sourceIndex, 1);
+      nextSequenceIds.splice(targetIndex, 0, movedId);
+      updatePreviewResponse(activeQuestion.id, {
+        sequenceIds: nextSequenceIds,
+      });
+      setDraggedPreviewSequenceId(null);
+    };
 
     return (
       <div className="flex h-full min-h-0 flex-col bg-[#151C24] p-4">
@@ -612,53 +706,69 @@ export const CreateTest = () => {
           </div>
         </div>
 
-        <h3 className="mb-3 text-xs font-semibold text-text-main">
-          {activeQuestion.text || 'Текст вопроса'}
-        </h3>
+        {type === 'parameterized' ? (
+          <ParameterizedTaskPreview
+            key={`${activeQuestion.id}:${JSON.stringify(activeQuestion.parameterizedTask?.parameters ?? [])}`}
+            text={activeQuestion.text}
+            parameterizedTask={activeQuestion.parameterizedTask}
+          />
+        ) : (
+          <h3 className="mb-3 text-xs font-semibold text-text-main">
+            {activeQuestion.text || 'Текст вопроса'}
+          </h3>
+        )}
 
+        {/* Один / Несколько ответов */}
         {(type === 'single' || type === 'multiple') && (
           <div className="space-y-1.5">
             {activeQuestion.answers.map((answer) => (
-              <div
+              <label
                 key={answer.id}
-                className="flex min-h-10 items-center gap-2.5 rounded-md border border-dark-border bg-[#151C24] px-3 py-2"
+                className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 ${
+                  response.selectedAnswerIds.includes(answer.id)
+                    ? 'border-accent bg-[#1C2A3A]'
+                    : 'border-dark-border bg-[#151C24]'
+                }`}
               >
-                <div
-                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center border border-text-muted ${
+                <input
+                  type={type === 'single' ? 'radio' : 'checkbox'}
+                  name={`preview-${activeQuestion.id}`}
+                  checked={response.selectedAnswerIds.includes(answer.id)}
+                  onChange={() => {
+                    const selectedAnswerIds =
+                      type === 'single'
+                        ? [answer.id]
+                        : response.selectedAnswerIds.includes(answer.id)
+                          ? response.selectedAnswerIds.filter(
+                              (id) => id !== answer.id,
+                            )
+                          : [...response.selectedAnswerIds, answer.id];
+                    updatePreviewResponse(activeQuestion.id, {
+                      selectedAnswerIds,
+                    });
+                  }}
+                  className={`h-3.5 w-3.5 shrink-0 accent-[#58A6FF] ${
                     type === 'single' ? 'rounded-full' : 'rounded-sm'
                   }`}
-                >
-                  {answer.correct && (
-                    <span
-                      className={`h-2 w-2 bg-accent ${
-                        type === 'single' ? 'rounded-full' : 'rounded-sm'
-                      }`}
-                    />
-                  )}
-                </div>
-
+                />
                 <span className="break-words text-xs text-text-main">
                   {answer.text || 'Вариант ответа'}
                 </span>
-              </div>
+              </label>
             ))}
           </div>
         )}
 
         {type === 'text' && (
           <textarea
-            disabled
+            value={response.text}
+            onChange={(event) =>
+              updatePreviewResponse(activeQuestion.id, {
+                text: event.target.value,
+              })
+            }
             placeholder="Введите ваш ответ..."
             className={`${textareaClass} min-h-24`}
-          />
-        )}
-
-        {type === 'number' && (
-          <input
-            disabled
-            type="number"
-            placeholder="Введите число..."
-            className={inputClass}
           />
         )}
 
@@ -678,7 +788,16 @@ export const CreateTest = () => {
                   <span className="shrink-0 text-text-muted">⇄</span>
 
                   <select
-                    defaultValue=""
+                    value={response.matching[pair.id] ?? ''}
+                    onChange={(event) =>
+                      updatePreviewResponse(activeQuestion.id, {
+                        matching: {
+                          ...response.matching,
+                          [pair.id]: event.target.value,
+                        },
+                      })
+                    }
+                    aria-label={`Выберите соответствие для ${pair.left || 'элемента'}`}
                     className="h-9 min-w-0 flex-1 rounded-md border border-dark-border bg-input-bg px-2 text-xs text-text-main outline-none focus:border-accent"
                   >
                     <option value="">Выберите...</option>
@@ -702,10 +821,15 @@ export const CreateTest = () => {
             </p>
 
             <div className="space-y-1.5">
-              {activeQuestion.sequenceItems.map((item, index) => (
+              {previewSequenceItems.map((item, index) => (
                 <div
                   key={item.id}
-                  className="flex min-h-9 items-center gap-2 rounded-md border border-dark-border bg-input-bg px-2.5 py-2"
+                  draggable
+                  onDragStart={() => setDraggedPreviewSequenceId(item.id)}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => movePreviewSequenceItem(item.id)}
+                  onDragEnd={() => setDraggedPreviewSequenceId(null)}
+                  className="flex min-h-9 cursor-grab items-center gap-2 rounded-md border border-dark-border bg-input-bg px-2.5 py-2 active:cursor-grabbing"
                 >
                   <span className="shrink-0 text-xs text-text-muted">
                     ≡ {index + 1}.
@@ -719,7 +843,7 @@ export const CreateTest = () => {
             </div>
 
             <p className="mt-3 text-[10px] text-text-muted">
-              Перетащите элементы для изменения порядка
+            Перетащите элементы для изменения порядка
             </p>
           </div>
         )}
@@ -729,444 +853,6 @@ export const CreateTest = () => {
             {activeQuestion.points} б.
           </span>
         </div>
-      </div>
-    );
-  };
-
-  // ---------- Полноэкранный предпросмотр прохождения ----------
-
-  const renderPreviewPassing = () => {
-    if (!currentPreviewQuestion) return null;
-
-    const question = currentPreviewQuestion;
-    const questionIndex = questions.findIndex((q) => q.id === question.id);
-    const questionNumber = questionIndex + 1;
-    const isLast = questionIndex === questions.length - 1;
-
-    const selectedSingle = previewSingle[question.id];
-    const selectedMultiple = previewMultiple[question.id] ?? [];
-    const textValue = previewText[question.id] ?? '';
-    const matchingValue = previewMatching[question.id] ?? {};
-    const sequenceOrder = getPreviewSequenceOrder(question);
-
-    const sequenceMap = new Map(
-      question.sequenceItems.map((item) => [item.id, item]),
-    );
-
-    return (
-      <div className="fixed inset-0 z-50 flex h-screen w-full flex-col overflow-hidden bg-dark-bg text-text-main">
-
-        {/* ШАПКА ПРЕДПРОСМОТРА */}
-        <header className="h-17 shrink-0 flex items-center justify-between px-7 border-b border-dark-border bg-[#161B22]">
-          <div className="flex items-center gap-3 min-w-55">
-            <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center">
-              <svg viewBox="0 0 24 24" className="w-5 h-5">
-                <polygon
-                  points="12,2 20,7 20,17 12,22 4,17 4,7"
-                  fill="#0D1117"
-                />
-              </svg>
-            </div>
-
-            <span className="font-semibold text-base">testcore</span>
-
-            <span className="rounded bg-[#3B321B] px-2 py-0.5 text-[10px] font-medium text-[#D29922]">
-              ПРЕДПРОСМОТР
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <span className="text-sm font-semibold tabular-nums text-text-main">
-              {formatTime(previewSeconds)}
-            </span>
-
-            <div className="h-1.5 w-12 overflow-hidden rounded-full bg-dark-border">
-              <div
-                className="h-full rounded-full bg-accent transition-all duration-200"
-                style={{ width: `${previewProgressPercent}%` }}
-              />
-            </div>
-
-            <span className="text-xs tabular-nums text-text-muted">
-              {questionNumber} / {questions.length}
-            </span>
-
-            <button
-              type="button"
-              onClick={closePreview}
-              aria-label="Закрыть предпросмотр"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-dark-border text-text-muted transition-colors hover:bg-dark-hover hover:text-text-main"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </header>
-
-        {previewFinished ? (
-          <main className="flex flex-1 items-center justify-center p-6">
-            <div className="w-full max-w-[420px] rounded-xl border border-dark-border bg-dark-panel p-6 text-center">
-              <h2 className="text-base font-semibold text-text-main">
-                Предпросмотр завершён
-              </h2>
-
-              <p className="mt-2 text-xs text-text-muted">
-                Отвечено {previewAnsweredCount} из {questions.length}. Попытка не
-                сохраняется — это режим предпросмотра.
-              </p>
-
-              <div className="mt-5 flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={startPreviewPassing}
-                  className="h-8 rounded-md border border-dark-border bg-dark-bg px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
-                >
-                  Пройти ещё раз
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('start')}
-                  className="h-8 rounded-md bg-accent px-3.5 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-                >
-                  К публикации
-                </button>
-              </div>
-            </div>
-          </main>
-        ) : (
-          <div className="flex min-h-0 flex-1 overflow-hidden">
-
-            {/* ВОПРОС */}
-            <main className="min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
-              <div className="mx-auto max-w-[860px]">
-
-                <div className="flex items-center gap-1 text-xs text-text-muted">
-                  <span>Вопрос {question.number || questionNumber}</span>
-
-                  {question.required && (
-                    <>
-                      <span>·</span>
-                      <span className="text-[#D29922]">★</span>
-                      <span className="text-[#D29922]">обязательный</span>
-                    </>
-                  )}
-
-                  <span>·</span>
-                  <span>{question.points} б</span>
-                </div>
-
-                <h1 className="mt-2 mb-5 text-base font-semibold text-text-main">
-                  {question.text || 'Текст вопроса'}
-                </h1>
-
-                {/* single / multiple */}
-                {(question.type === 'single' ||
-                  question.type === 'multiple') && (
-                  <div className="space-y-2">
-                    {question.answers.map((answer, index) => {
-                      const isMultiple = question.type === 'multiple';
-                      const isSelected = isMultiple
-                        ? selectedMultiple.includes(answer.id)
-                        : selectedSingle === answer.id;
-
-                      return (
-                        <button
-                          key={answer.id}
-                          type="button"
-                          onClick={() =>
-                            isMultiple
-                              ? togglePreviewMultiple(question.id, answer.id)
-                              : selectPreviewSingle(question.id, answer.id)
-                          }
-                          className={`flex min-h-12 w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
-                            isSelected
-                              ? 'border-accent bg-[#162A42]'
-                              : 'border-dark-border bg-dark-panel/60 hover:border-[#484F58]'
-                          }`}
-                        >
-                          {isMultiple ? (
-                            <span
-                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${
-                                isSelected
-                                  ? 'border-accent bg-accent text-dark-bg'
-                                  : 'border-[#6E7681]'
-                              }`}
-                            >
-                              {isSelected && <Check size={12} strokeWidth={3} />}
-                            </span>
-                          ) : (
-                            <span
-                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${
-                                isSelected ? 'border-accent' : 'border-[#6E7681]'
-                              }`}
-                            >
-                              {isSelected && (
-                                <span className="h-2.5 w-2.5 rounded-full bg-accent" />
-                              )}
-                            </span>
-                          )}
-
-                          <span className="text-xs text-text-main">
-                            {answer.text || `Вариант ${index + 1}`}
-                          </span>
-                        </button>
-                      );
-                    })}
-
-                    {question.type === 'multiple' && (
-                      <p className="mt-3 text-[10px] uppercase tracking-wider text-text-muted">
-                        можно выбрать несколько вариантов
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* text */}
-                {question.type === 'text' && (
-                  <textarea
-                    value={textValue}
-                    onChange={(e) =>
-                      setPreviewTextValue(question.id, e.target.value)
-                    }
-                    placeholder="Введите ваш ответ..."
-                    rows={5}
-                    className={textareaClass}
-                  />
-                )}
-
-                {/* number */}
-                {question.type === 'number' && (
-                  <input
-                    type="number"
-                    value={textValue}
-                    onChange={(e) =>
-                      setPreviewTextValue(question.id, e.target.value)
-                    }
-                    placeholder="Введите число..."
-                    className={inputClass}
-                  />
-                )}
-
-                {/* matching */}
-                {question.type === 'matching' && (
-                  <div className="rounded-xl border border-dark-border bg-dark-panel p-4">
-                    <p className="mb-3 text-xs font-semibold text-text-main">
-                      Сопоставьте элементы
-                    </p>
-
-                    <div className="space-y-2">
-                      {question.pairs.map((pair) => (
-                        <div key={pair.id} className="flex items-center gap-2">
-                          <div className="flex h-9 min-w-0 flex-1 items-center rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main">
-                            {pair.left || 'Элемент'}
-                          </div>
-
-                          <span className="text-xs text-text-muted">⇄</span>
-
-                          <select
-                            value={matchingValue[pair.id] ?? ''}
-                            onChange={(e) =>
-                              setPreviewMatchingValue(
-                                question.id,
-                                pair.id,
-                                e.target.value,
-                              )
-                            }
-                            className="h-9 min-w-0 flex-1 rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none focus:border-accent"
-                          >
-                            <option value="">Выберите</option>
-
-                            {question.pairs.map((item, idx) => (
-                              <option
-                                key={`${item.id}-${idx}`}
-                                value={item.right}
-                              >
-                                {item.right || 'Соответствие'}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* sequence */}
-                {question.type === 'sequence' && (
-                  <div className="rounded-xl border border-dark-border bg-dark-panel p-4">
-                    <p className="mb-3 text-xs font-semibold text-text-main">
-                      Расставьте по порядку
-                    </p>
-
-                    <div className="space-y-2">
-                      {sequenceOrder.map((itemId, index) => {
-                        const item = sequenceMap.get(itemId);
-                        if (!item) return null;
-
-                        return (
-                          <div
-                            key={item.id}
-                            className="flex h-9 items-center gap-2 rounded-md border border-dark-border bg-input-bg px-3"
-                          >
-                            <span className="text-xs text-text-muted">≡</span>
-
-                            <span className="text-xs text-text-muted">
-                              {index + 1}.
-                            </span>
-
-                            <span className="min-w-0 flex-1 truncate text-xs text-text-main">
-                              {item.text || 'Элемент'}
-                            </span>
-
-                            <button
-                              type="button"
-                              disabled={index === 0}
-                              onClick={() =>
-                                movePreviewSequence(question, index, -1)
-                              }
-                              className="text-text-muted hover:text-accent disabled:opacity-20"
-                              aria-label="Переместить вверх"
-                            >
-                              <ChevronUp size={15} />
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={index === sequenceOrder.length - 1}
-                              onClick={() =>
-                                movePreviewSequence(question, index, 1)
-                              }
-                              className="text-text-muted hover:text-accent disabled:opacity-20"
-                              aria-label="Переместить вниз"
-                            >
-                              <ChevronDown size={15} />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* НАВИГАЦИЯ */}
-                <div className="mt-8 flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewStep((prev) => Math.max(0, prev - 1))
-                    }
-                    disabled={previewStep === 0}
-                    className="h-8.5 rounded-md border border-dark-border bg-dark-panel px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    ← Назад
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isLast) {
-                        setPreviewFinished(true);
-                        return;
-                      }
-                      setPreviewStep((prev) =>
-                        Math.min(questions.length - 1, prev + 1),
-                      );
-                    }}
-                    className="h-8.5 rounded-md bg-accent px-4 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-                  >
-                    {isLast ? 'Завершить' : 'Далее →'}
-                  </button>
-                </div>
-
-              </div>
-            </main>
-
-            {/* КАРТА ВОПРОСОВ */}
-            <aside className="w-64 shrink-0 overflow-y-auto border-l border-dark-border bg-dark-panel p-4">
-              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                КАРТА ВОПРОСОВ
-              </h2>
-
-              <div className="grid grid-cols-5 gap-2">
-                {questions.map((q, idx) => {
-                  const isCurrent = idx === previewStep;
-                  const answered = isPreviewQuestionAnswered(q);
-
-                  let boxClass =
-                    'border-dark-border bg-input-bg text-text-muted hover:border-[#484F58]';
-                  if (isCurrent) {
-                    boxClass = 'border-accent bg-[#1C2D41] text-accent';
-                  } else if (answered) {
-                    boxClass = 'border-[#238636] bg-[#12271F] text-[#3FB950]';
-                  }
-
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setPreviewStep(idx)}
-                      className={`flex h-8 items-center justify-center rounded-md border text-xs font-medium transition-colors ${boxClass}`}
-                    >
-                      {idx + 1}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-text-muted">
-                <span>
-                  <span className="text-[#3FB950]">✓</span> отвечен
-                </span>
-                <span>
-                  <span className="text-accent">●</span> текущий
-                </span>
-                <span>
-                  <span className="text-text-muted">○</span> пусто
-                </span>
-              </div>
-
-              <div className="my-4 border-t border-dark-border" />
-
-              <p className="text-xs text-text-muted">
-                Отвечено {previewAnsweredCount} из {questions.length}
-              </p>
-
-              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-dark-border">
-                <div
-                  className="h-full rounded-full bg-accent transition-all duration-200"
-                  style={{ width: `${previewProgressPercent}%` }}
-                />
-              </div>
-            </aside>
-
-          </div>
-        )}
-
-        {/* НИЖНЯЯ ПАНЕЛЬ ПРЕДПРОСМОТРА */}
-        <footer className="h-14 shrink-0 border-t border-dark-border bg-dark-panel px-6 flex items-center justify-between">
-          <span className="text-[11px] text-text-muted">
-            это режим предпросмотра, попытка не создаётся
-          </span>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPreviewMode('start')}
-              className="h-8 rounded-md border border-dark-border bg-dark-bg px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
-            >
-              К старту
-            </button>
-
-            <button
-              type="button"
-              onClick={closePreview}
-              className="h-8 rounded-md bg-accent px-3.5 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-            >
-              Закрыть предпросмотр
-            </button>
-          </div>
-        </footer>
-
       </div>
     );
   };
@@ -1194,7 +880,7 @@ export const CreateTest = () => {
 
       {/* Этапы создания */}
       <div className="flex h-12.5 shrink-0 items-center border-b border-dark-border bg-dark-panel px-5 md:px-8">
-        <div className="mx-auto grid w-full max-w-262.5 grid-cols-3">
+        <div className="mx-auto grid w-full max-w-262.5 grid-cols-4">
           {steps.map((item, index) => {
             const stepNumber = index + 1;
             const isActive = step === stepNumber;
@@ -1204,7 +890,7 @@ export const CreateTest = () => {
               <div
                 key={item}
                 className={`flex items-center gap-2.5 px-3 ${
-                  index !== 2 ? 'border-r border-dark-border' : ''
+                  index !== 3 ? 'border-r border-dark-border' : ''
                 }`}
               >
                 <div
@@ -1290,60 +976,83 @@ export const CreateTest = () => {
         )}
 
         {/* Этап 2 — Вопросы */}
-        {step === 2 && (
-          <div className="flex h-full min-h-0 flex-col">
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-dark-border px-4 md:px-5">
-              <div className="flex items-center gap-2 text-xs">
+        {step === 2 && showQuestionBank && (
+          <QuestionBank
+            entries={questionBank}
+            onClose={() => setShowQuestionBank(false)}
+            onNewQuestion={startNewBankQuestion}
+            onAddToTest={addBankQuestionsToTest}
+            onArchive={updateQuestionBankArchive}
+            onDelete={deleteQuestionBankEntries}
+          />
+        )}
+
+        {step === 2 && !showQuestionBank && (
+          <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-dark-panel">
+            {/* Заголовок */}
+            <div className="flex h-13.75 shrink-0 items-center justify-between gap-2 border-b border-dark-border px-4 py-3.5 md:px-6">
+              <div className="text-sm font-semibold text-text-main">
                 <span className="font-semibold text-text-main">
                   Вопросы · {questions.length}
                 </span>
-
-                <span className="text-text-muted">Σ {totalPoints} б.</span>
+                <span className="text-text-muted"> · Σ {totalPoints}</span>
               </div>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowPreview(!showPreview)}
-                  className="flex h-8 items-center gap-1.5 rounded-md border border-dark-border bg-dark-panel px-2.5 text-xs text-text-muted hover:bg-dark-hover"
+                  onClick={() => setShowQuestionBank(true)}
+                  className="flex h-8 items-center gap-1.5 rounded-md border border-dark-border px-2.5 text-xs text-text-muted transition-colors hover:bg-dark-hover hover:text-text-main"
                 >
-                  {showPreview ? <EyeOff size={13} /> : <Eye size={13} />}
-                  {showPreview ? 'Скрыть' : 'Превью'}
+                  <BookOpen size={13} />
+                  Банк вопросов
                 </button>
 
                 <button
                   type="button"
                   onClick={addQuestion}
-                  className="flex h-8 items-center gap-1 rounded-md bg-accent px-3 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                  className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-dark-bg hover:bg-[#388BFD]"
                 >
-                  <Plus size={14} />
-                  Вопрос
+                  + Вопрос
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setSaved(true)}
-                  className="flex h-8 items-center gap-1 rounded-md bg-accent px-3 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                  onClick={requestSaveActiveQuestion}
+                  className="rounded-md border border-dark-border px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:bg-dark-hover hover:text-text-main"
                 >
                   ✓ {saved ? 'Сохранено' : 'Сохранить'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPreview((previous) => !previous)}
+                  className={`rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
+                    showPreview
+                      ? 'border-accent/60 text-text-main'
+                      : 'border-dark-border text-text-muted hover:bg-dark-hover'
+                  }`}
+                >
+                  {showPreview ? 'Скрыть превью' : 'Превью'}
                 </button>
               </div>
             </div>
 
+            {/* Три колонки */}
             <div
               className={`grid min-h-0 flex-1 grid-cols-1 overflow-auto ${
                 showPreview
-                  ? 'lg:grid-cols-[230px_minmax(300px,1fr)_minmax(240px,0.7fr)]'
-                  : 'lg:grid-cols-[230px_minmax(300px,1fr)]'
-              }`}
+                  ? 'grid-cols-[minmax(0,25%)_minmax(0,43.333333%)_minmax(0,31.666667%)]'
+                  : 'grid-cols-[300px_minmax(0,1fr)]'
+              } max-[900px]:grid-cols-[minmax(160px,30%)_minmax(0,1fr)]`}
             >
               {/* Левая колонка */}
-              <aside className="flex min-h-48 flex-col border-b border-dark-border bg-dark-panel lg:min-h-0 lg:border-b-0 lg:border-r">
-                <div className="border-b border-dark-border p-3">
+              <aside className="flex h-full min-h-0 w-full min-w-0 flex-col border-r border-dark-border">
+                <div className="shrink-0 border-b border-dark-border p-2">
                   <div className="relative">
                     <Search
-                      size={14}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+                      size={13}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted"
                     />
 
                     <input
@@ -1351,72 +1060,194 @@ export const CreateTest = () => {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Поиск..."
-                      className={`${inputClass} pl-8`}
+                      className="h-8 w-full rounded-md border border-dark-border bg-input-bg pl-8 pr-2.5 text-xs text-text-main outline-none placeholder:text-text-muted focus:border-accent"
                     />
                   </div>
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-y-auto">
-                  {filteredQuestions.map((question) => (
-                    <div
-                      key={question.id}
-                      onClick={() => setActiveQuestionId(question.id)}
-                      className={`flex min-h-16 cursor-pointer items-center justify-between gap-2 border-b border-dark-border px-3 py-2 transition-colors ${
-                        activeQuestionId === question.id
-                          ? 'border-l-2 border-l-accent bg-dark-hover'
-                          : 'border-l-2 border-l-transparent hover:bg-dark-hover'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="text-[10px] text-text-muted">
-                          {questions.indexOf(question) + 1}
-                        </span>
+                  {filteredQuestions.map((question) => {
+                    const index = questions.findIndex(
+                      (item) => item.id === question.id,
+                    );
 
-                        <p className="truncate text-xs text-text-main">
-                          {question.title}
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-[10px] text-text-muted">
-                          {question.points} б.
-                        </span>
-
+                    return (
+                      <div
+                        key={question.id}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          reorderQuestions(
+                            question.id,
+                            event.clientY > bounds.top + bounds.height / 2
+                              ? 'after'
+                              : 'before',
+                          );
+                        }}
+                        className={`flex min-h-14 items-stretch border-b border-dark-border/70 ${
+                          draggedQuestionId === question.id ? 'opacity-50' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          draggable
+                          title="Перетащите, чтобы изменить порядок"
+                          onDragStart={(event) =>
+                            handleQuestionDragStart(event, question.id)
+                          }
+                          onDragEnd={() => setDraggedQuestionId(null)}
+                          onClick={() => setActiveQuestionId(question.id)}
+                          className={`flex min-w-0 flex-1 cursor-grab items-start gap-2 border-l-2 px-2.5 py-2 text-left transition-colors active:cursor-grabbing ${
+                            activeQuestionId === question.id
+                              ? 'border-l-accent bg-[#1C2128] text-text-main'
+                              : 'border-l-transparent text-text-muted hover:bg-dark-hover'
+                          }`}
+                        >
+                          <span className="mt-0.5 w-3 shrink-0 text-[11px] text-text-muted">
+                            {index + 1}
+                          </span>
+                          <span className="min-w-0 flex-1 text-xs leading-4">
+                            {question.text || question.title || 'Без названия'}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap text-[10px] text-text-muted">
+                            {questionTypeMarks[question.type]} {question.points}
+                          </span>
+                        </button>
                         <button
                           type="button"
                           title="Удалить вопрос"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteQuestion(question.id);
-                          }}
+                          aria-label={`Удалить вопрос ${index + 1}`}
+                          onClick={() => deleteQuestion(question.id)}
                           disabled={questions.length <= 1}
-                          className="text-text-muted hover:text-red-400 disabled:hidden"
+                          className="shrink-0 px-2 text-text-muted hover:text-[#F85149] disabled:hidden"
                         >
                           <X size={13} />
                         </button>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {filteredQuestions.length === 0 && (
                     <p className="p-4 text-center text-xs text-text-muted">
-                      Вопросы не найдены
+                      {questions.length ? 'Ничего не найдено' : 'Нет вопросов'}
                     </p>
                   )}
                 </div>
               </aside>
 
               {/* Центральная колонка */}
-              {activeQuestion && (
-                <main className="min-h-0 overflow-y-auto p-4 md:p-5">
-                  <div className="mx-auto max-w-2xl space-y-4">
+              <main className="h-full min-h-0 min-w-0 overflow-y-auto border-r border-dark-border bg-dark-bg p-5">
+                {activeQuestion ? (
+                  <div className="space-y-4">
+                    {activeBankEntry && activeBankEntry.usedIn > 0 && (
+                      <div
+                        className="relative"
+                        onMouseEnter={() => setShowUsedInTestsPopover(true)}
+                        onMouseLeave={() => setShowUsedInTestsPopover(false)}
+                        onFocus={() => setShowUsedInTestsPopover(true)}
+                        onBlur={(event) => {
+                          if (
+                            event.relatedTarget instanceof Node &&
+                            !event.currentTarget.contains(event.relatedTarget)
+                          ) {
+                            setShowUsedInTestsPopover(false);
+                          }
+                        }}
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={showUsedInTestsPopover}
+                          aria-controls="question-usage-tests"
+                          onClick={() => setShowUsedInTestsPopover(true)}
+                          className="w-full rounded-lg border border-[#D29922] bg-[#2D2412] px-4 py-3 text-left text-xs leading-5 text-[#D29922]"
+                        >
+                          Вопрос используется в {activeBankEntry.usedIn}{' '}
+                          {getTestCountLabel(activeBankEntry.usedIn)}.
+                          {' '}Изменения отражены во всех тестах.
+                        </button>
+
+                        {showUsedInTestsPopover && (
+                          <div
+                            id="question-usage-tests"
+                            role="region"
+                            aria-label="Тесты, использующие вопрос"
+                            className="absolute left-0 top-full z-30 mt-2 w-full rounded-lg border border-dark-border bg-dark-panel p-3 shadow-2xl"
+                          >
+                            <h2 className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+                              Используется в тестах
+                            </h2>
+                            <div className="space-y-2">
+                              {activeBankTests.map((test) => (
+                                <div
+                                  key={test.id}
+                                  className="flex items-center justify-between gap-3 rounded-md border border-dark-border bg-[#151C24] px-3 py-2"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate text-xs font-medium text-text-main">
+                                      {test.title}
+                                    </p>
+                                    {(test.speciality ||
+                                      test.questionCount !== undefined) && (
+                                      <p className="mt-0.5 truncate text-[10px] text-text-muted">
+                                        {test.speciality}
+                                        {test.speciality &&
+                                          test.questionCount !== undefined &&
+                                          ' · '}
+                                        {test.questionCount !== undefined &&
+                                          `${test.questionCount} ${getQuestionCountLabel(test.questionCount)}`}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate('/tests')}
+                                    className="flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
+                                  >
+                                    Открыть
+                                    <ChevronRight size={13} />
+                                  </button>
+                                </div>
+                              ))}
+                              {unlistedBankTestCount > 0 && (
+                                <div className="flex items-center justify-between gap-3 rounded-md border border-dark-border bg-[#151C24] px-3 py-2">
+                                  <p className="text-xs text-text-muted">
+                                    Ещё {unlistedBankTestCount}{' '}
+                                    {getTestCountLabel(unlistedBankTestCount)} без названия
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate('/tests')}
+                                    className="flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
+                                  >
+                                    Открыть
+                                    <ChevronRight size={13} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {activeQuestion.type === 'parameterized' && (
+                      <ParameterizedTaskMismatchAlert
+                        parameterizedTask={activeQuestion.parameterizedTask}
+                      />
+                    )}
+
                     <Field label="Тип">
                       <select
                         value={activeQuestion.type}
                         onChange={(e) =>
                           changeType(e.target.value as QuestionType)
                         }
-                        className={`${inputClass} cursor-pointer`}
+                        disabled={(activeBankEntry?.usedIn ?? 0) > 0}
+                        className={`${questionEditorInputClass} cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
                       >
                         {questionTypes.map((type) => (
                           <option key={type.value} value={type.value}>
@@ -1426,396 +1257,197 @@ export const CreateTest = () => {
                       </select>
                     </Field>
 
-                    <Field label="Текст">
-                      <textarea
-                        value={activeQuestion.text}
-                        onChange={(e) =>
+                    {activeQuestion.type !== 'parameterized' && (
+                      <Field label="Текст">
+                        <textarea
+                          value={activeQuestion.text}
+                          onChange={(e) =>
+                            updateQuestion({
+                              text: e.target.value,
+                              title: e.target.value.trim() || 'Новый вопрос',
+                            })
+                          }
+                          placeholder="Введите текст вопроса"
+                          rows={3}
+                          className={questionEditorTextareaClass}
+                        />
+                      </Field>
+                    )}
+
+                    {activeQuestion.type === 'parameterized' && (
+                      <ParameterizedTaskEditor
+                        text={activeQuestion.text}
+                        parameterizedTask={activeQuestion.parameterizedTask}
+                        onTextChange={(text) =>
                           updateQuestion({
-                            text: e.target.value,
-                            title: e.target.value.trim() || 'Новый вопрос',
+                            text,
+                            title: text.trim() || 'Новый вопрос',
                           })
                         }
-                        placeholder="Введите текст вопроса"
-                        rows={3}
-                        className={textareaClass}
+                        onChange={(parameterizedTask) =>
+                          updateQuestion({ parameterizedTask })
+                        }
                       />
-                    </Field>
+                    )}
 
-                    {(activeQuestion.type === 'single' ||
-                      activeQuestion.type === 'multiple') && (
-                      <section>
-                        <SectionHeader
-                          title="Варианты"
-                          buttonLabel="вариант"
-                          onClick={addAnswer}
-                        />
+                    {activeQuestion.type === 'single' && (
+                      <SingleChoiceQuestionEditor
+                        questionId={activeQuestion.id}
+                        options={activeQuestion.answers.map((answer) => ({
+                          id: String(answer.id),
+                          text: answer.text,
+                          correct: answer.correct,
+                        }))}
+                        onChange={(options: ChoiceEditorOption[]) =>
+                          updateQuestion({
+                            answers: options.map((option) => ({
+                              id: Number(option.id),
+                              text: option.text,
+                              correct: option.correct,
+                            })),
+                          })
+                        }
+                        onAdd={addAnswer}
+                        onRemove={(id) => deleteAnswer(Number(id))}
+                      />
+                    )}
 
-                        <div className="space-y-1.5">
-                          {activeQuestion.answers.map((answer, index) => (
-                            <div
-                              key={answer.id}
-                              className="flex h-9 items-center gap-2 rounded-md border border-dark-border bg-input-bg px-2"
-                            >
-                              <span className="text-[10px] text-text-muted">
-                                ≡
-                              </span>
-
-                              <input
-                                type={
-                                  activeQuestion.type === 'single'
-                                    ? 'radio'
-                                    : 'checkbox'
-                                }
-                                name={`correct-${activeQuestion.id}`}
-                                checked={answer.correct}
-                                onChange={() =>
-                                  updateAnswer(answer.id, { correct: true })
-                                }
-                                className="h-3.5 w-3.5 shrink-0 accent-[#58A6FF]"
-                              />
-
-                              <input
-                                type="text"
-                                value={answer.text}
-                                onChange={(e) =>
-                                  updateAnswer(answer.id, {
-                                    text: e.target.value,
-                                  })
-                                }
-                                placeholder={`Вариант ${index + 1}`}
-                                className="h-full min-w-0 flex-1 bg-transparent text-xs text-text-main outline-none placeholder:text-[#6E7681]"
-                              />
-
-                              <button
-                                type="button"
-                                onClick={() => deleteAnswer(answer.id)}
-                                disabled={activeQuestion.answers.length <= 2}
-                                className="text-text-muted transition-colors hover:text-red-400 disabled:opacity-30"
-                              >
-                                <X size={15} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
+                    {activeQuestion.type === 'multiple' && (
+                      <MultipleChoiceQuestionEditor
+                        questionId={activeQuestion.id}
+                        options={activeQuestion.answers.map((answer) => ({
+                          id: String(answer.id),
+                          text: answer.text,
+                          correct: answer.correct,
+                        }))}
+                        onChange={(options: ChoiceEditorOption[]) =>
+                          updateQuestion({
+                            answers: options.map((option) => ({
+                              id: Number(option.id),
+                              text: option.text,
+                              correct: option.correct,
+                            })),
+                          })
+                        }
+                        onAdd={addAnswer}
+                        onRemove={(id) => deleteAnswer(Number(id))}
+                      />
                     )}
 
                     {activeQuestion.type === 'text' && (
-                      <section>
-                        <Field label="Ожидаемый ответ">
-                          <textarea
-                            value={activeQuestion.answers[0]?.text ?? ''}
-                            onChange={(e) =>
-                              updateExpectedAnswer(e.target.value)
-                            }
-                            placeholder="Введите правильный ответ для проверки"
-                            rows={3}
-                            className={textareaClass}
-                          />
-                        </Field>
-
-                        <p className="mt-2 text-[10px] text-text-muted">
-                          Ответ участника будет проверяться по указанному значению.
-                        </p>
-                      </section>
-                    )}
-
-                    {activeQuestion.type === 'number' && (
-                      <section>
-                        <Field label="Правильный числовой ответ">
-                          <input
-                            type="number"
-                            value={activeQuestion.answers[0]?.text ?? ''}
-                            onChange={(e) =>
-                              updateExpectedAnswer(e.target.value)
-                            }
-                            placeholder="Введите число"
-                            className={inputClass}
-                          />
-                        </Field>
-                      </section>
+                      <TextAnswerQuestionEditor
+                        value={activeQuestion.answers[0]?.text ?? ''}
+                        onChange={updateExpectedAnswer}
+                      />
                     )}
 
                     {activeQuestion.type === 'matching' && (
-                      <section>
-                        <SectionHeader
-                          title="Пары"
-                          buttonLabel="пара"
-                          onClick={addPair}
-                        />
-
-                        <div className="space-y-1.5">
-                          {activeQuestion.pairs.map((pair) => (
-                            <div key={pair.id} className="flex items-center gap-2">
-                              <input
-                                type="text"
-                                value={pair.left}
-                                onChange={(e) =>
-                                  updatePair(pair.id, { left: e.target.value })
-                                }
-                                placeholder="Элемент"
-                                className={inputClass}
-                              />
-
-                              <span className="shrink-0 text-text-muted">⇄</span>
-
-                              <input
-                                type="text"
-                                value={pair.right}
-                                onChange={(e) =>
-                                  updatePair(pair.id, {
-                                    right: e.target.value,
-                                  })
-                                }
-                                placeholder="Соответствие"
-                                className={inputClass}
-                              />
-
-                              <button
-                                type="button"
-                                onClick={() => deletePair(pair.id)}
-                                disabled={activeQuestion.pairs.length <= 2}
-                                title="Удалить пару"
-                                className="shrink-0 text-text-muted transition-colors hover:text-red-400 disabled:opacity-30"
-                              >
-                                <X size={15} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-
-                        <label className="mt-4 flex cursor-pointer items-center gap-2 text-xs text-text-muted">
-                          <input
-                            type="checkbox"
-                            checked={activeQuestion.shuffle}
-                            onChange={(e) =>
-                              updateQuestion({ shuffle: e.target.checked })
-                            }
-                            className="h-3.5 w-3.5 accent-[#58A6FF]"
-                          />
-                          перемешать правую колонку
-                        </label>
-                      </section>
+                      <MatchingQuestionEditor
+                        pairs={activeQuestion.pairs.map((pair) => ({
+                          id: String(pair.id),
+                          left: pair.left,
+                          right: pair.right,
+                        }))}
+                        shuffle={activeQuestion.shuffle}
+                        onChange={(pairs: MatchingEditorPair[]) =>
+                          updateQuestion({
+                            pairs: pairs.map((pair) => ({
+                              id: Number(pair.id),
+                              left: pair.left,
+                              right: pair.right,
+                            })),
+                          })
+                        }
+                        onAdd={addPair}
+                        onRemove={(id) => deletePair(Number(id))}
+                        onShuffleChange={(shuffle) =>
+                          updateQuestion({ shuffle })
+                        }
+                      />
                     )}
 
                     {activeQuestion.type === 'sequence' && (
-                      <section>
-                        <SectionHeader
-                          title="Элементы"
-                          buttonLabel="элемент"
-                          onClick={addSequenceItem}
-                        />
-
-                        <div className="space-y-1.5">
-                          {activeQuestion.sequenceItems.map((item, index) => (
-                            <div
-                              key={item.id}
-                              className="flex min-h-9 items-center gap-2 rounded-md border border-dark-border bg-input-bg px-2"
-                            >
-                              <span className="shrink-0 text-[10px] text-text-muted">
-                                ≡
-                              </span>
-
-                              <span className="w-4 shrink-0 text-center text-[10px] text-text-muted">
-                                {index + 1}.
-                              </span>
-
-                              <input
-                                type="text"
-                                value={item.text}
-                                onChange={(e) =>
-                                  updateSequenceItem(item.id, e.target.value)
-                                }
-                                placeholder={`Элемент ${index + 1}`}
-                                className="h-8 min-w-0 flex-1 bg-transparent text-xs text-text-main outline-none placeholder:text-[#6E7681]"
-                              />
-
-                              <div className="flex shrink-0 items-center gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => moveSequenceItem(index, -1)}
-                                  disabled={index === 0}
-                                  title="Переместить вверх"
-                                  className="text-text-muted hover:text-accent disabled:opacity-20"
-                                >
-                                  <ChevronUp size={15} />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => moveSequenceItem(index, 1)}
-                                  disabled={
-                                    index ===
-                                    activeQuestion.sequenceItems.length - 1
-                                  }
-                                  title="Переместить вниз"
-                                  className="text-text-muted hover:text-accent disabled:opacity-20"
-                                >
-                                  <ChevronDown size={15} />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => deleteSequenceItem(item.id)}
-                                  disabled={
-                                    activeQuestion.sequenceItems.length <= 2
-                                  }
-                                  title="Удалить элемент"
-                                  className="ml-1 text-text-muted hover:text-red-400 disabled:opacity-30"
-                                >
-                                  <X size={15} />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
+                      <SequenceQuestionEditor
+                        items={activeQuestion.sequenceItems.map((item) => ({
+                          id: String(item.id),
+                          text: item.text,
+                        }))}
+                        onChange={(items: SequenceEditorItem[]) =>
+                          updateQuestion({
+                            sequenceItems: items.map((item) => ({
+                              id: Number(item.id),
+                              text: item.text,
+                            })),
+                          })
+                        }
+                        onAdd={addSequenceItem}
+                        onRemove={(id) => deleteSequenceItem(Number(id))}
+                      />
                     )}
 
-                    <section className="max-w-40">
-                      <Field label="Баллы">
+                    {/* Оценка */}
+                    <div className="flex flex-wrap items-end gap-4 border-t border-dark-border pt-3">
+                      <div className="w-24">
+                        <Field label="Баллы">
+                          <NumberStepper
+                            min={0}
+                            value={activeQuestion.points}
+                            onChange={(points) => updateQuestion({ points })}
+                            className="h-[34px] w-full"
+                          />
+                        </Field>
+                      </div>
+                      <label className="flex h-[34px] cursor-pointer items-center gap-2 text-[11px] text-text-muted">
                         <input
-                          type="number"
-                          min="0"
-                          value={activeQuestion.points}
+                          type="checkbox"
+                          checked={activeQuestion.required}
                           onChange={(e) =>
-                            updateQuestion({
-                              points: Math.max(0, Number(e.target.value)),
-                            })
+                            updateQuestion({ required: e.target.checked })
                           }
-                          className={inputClass}
+                          className="h-3.5 w-3.5 accent-[#58A6FF]"
                         />
-                      </Field>
-                    </section>
-
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-text-muted">
-                      <input
-                        type="checkbox"
-                        checked={activeQuestion.required}
-                        onChange={(e) =>
-                          updateQuestion({ required: e.target.checked })
-                        }
-                        className="h-3.5 w-3.5 accent-[#58A6FF]"
-                      />
-                      обязательный
-                    </label>
+                        обязательный
+                      </label>
+                    </div>
                   </div>
-                </main>
-              )}
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-text-muted">
+                    Выберите вопрос или добавьте новый
+                  </div>
+                )}
+              </main>
 
               {/* Правая колонка */}
               {showPreview && (
-                <aside className="min-h-0 overflow-y-auto border-l border-dark-border">
-                  <Preview />
+                <aside className="h-full min-h-0 min-w-0 overflow-y-auto max-[900px]:hidden">
+                  {renderPreview()}
                 </aside>
               )}
             </div>
           </div>
         )}
 
-        {/* Этап 3 — Публикация */}
-        {step === 3 && (
+        {/* Этапы 3 и 4 */}
+        {step >= 3 && (
           <div className="h-full overflow-auto px-5 pb-5 pt-6 md:px-8">
             <div className="mx-auto max-w-278.75">
               <h1 className="mb-1 text-xl font-semibold text-text-main">
-                Публикация
+                {steps[step - 1]}
               </h1>
 
               <p className="mb-5 text-xs text-text-muted">
-                Статус теста и проверка перед публикацией
+                Следующий этап создания теста.
               </p>
 
-              {/* СТАТУС */}
-              <section className="rounded-xl border border-dark-border bg-dark-panel p-5">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                  СТАТУС
+              <div className="rounded-lg border border-dark-border bg-dark-panel p-5">
+                <h2 className="text-sm font-semibold text-text-main">
+                  {steps[step - 1]}
                 </h2>
 
-                <div className="mt-3 flex flex-wrap items-center gap-6">
-                  {statusOptions.map((option) => {
-                    const isActive = publicationStatus === option.value;
-
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => setPublicationStatus(option.value)}
-                        className={`text-xs transition-colors ${
-                          isActive
-                            ? 'font-semibold text-text-main'
-                            : 'text-text-muted hover:text-text-main'
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* ПРОВЕРКА ПЕРЕД ПУБЛИКАЦИЕЙ */}
-              <section className="mt-4 rounded-xl border border-dark-border bg-dark-panel p-5">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                  ПРОВЕРКА ПЕРЕД ПУБЛИКАЦИЕЙ
-                </h2>
-
-                <div className="mt-3 flex flex-col gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-text-muted">
-                    {isTitleSet ? (
-                      <Check size={14} className="text-[#3FB950]" />
-                    ) : (
-                      <AlertTriangle size={14} className="text-[#D29922]" />
-                    )}
-                    <span className={isTitleSet ? '' : 'text-[#D29922]'}>
-                      {isTitleSet ? 'название задано' : 'название не задано'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-text-muted">
-                    {areQuestionsFilled ? (
-                      <Check size={14} className="text-[#3FB950]" />
-                    ) : (
-                      <AlertTriangle size={14} className="text-[#D29922]" />
-                    )}
-                    <span className={areQuestionsFilled ? '' : 'text-[#D29922]'}>
-                      {areQuestionsFilled
-                        ? `${questions.length} вопросов заполнены`
-                        : 'вопросы не добавлены'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-text-muted">
-                    {isPassingScoreSet ? (
-                      <Check size={14} className="text-[#3FB950]" />
-                    ) : (
-                      <AlertTriangle size={14} className="text-[#D29922]" />
-                    )}
-                    <span className={isPassingScoreSet ? '' : 'text-[#D29922]'}>
-                      {isPassingScoreSet
-                        ? `порог задан (${passingScore} б)`
-                        : 'порог не задан'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {isTimeLimitSet ? (
-                      <>
-                        <Check size={14} className="text-[#3FB950]" />
-                        <span className="text-text-muted">
-                          ограничение времени задано ({timeLimit} мин)
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle size={14} className="text-[#D29922]" />
-                        <span className="text-[#D29922]">
-                          ограничение времени не задано
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </section>
+                <p className="mt-2 text-xs text-text-muted">
+                  Настройки будут добавлены на следующем этапе разработки.
+                </p>
+              </div>
             </div>
           </div>
         )}
@@ -1825,139 +1457,109 @@ export const CreateTest = () => {
       <div className="flex h-14 shrink-0 items-center justify-between border-t border-dark-border bg-dark-panel px-5 md:px-8">
         <button
           type="button"
-          onClick={() => (step === 1 ? navigate(returnTo) : setStep(step - 1))}
+          onClick={() => {
+            if (step === 1) {
+              navigate(returnTo);
+            } else if (step === 2 && showQuestionBank) {
+              setShowQuestionBank(false);
+            } else {
+              setStep(step - 1);
+            }
+          }}
           className="h-8.5 rounded-lg border border-dark-border bg-dark-panel px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
         >
-          {step === 1 ? 'Отмена' : '← Назад'}
+          {step === 1
+            ? 'Отмена'
+            : step === 2 && showQuestionBank
+              ? '← К тесту'
+              : '← Назад'}
         </button>
 
         <button
           type="button"
           disabled={step === 1 && (!title.trim() || !speciality)}
           onClick={() => {
-            if (step === 3) {
-              openPreview();
-              return;
+            if (step === 4) {
+              handleFinish();
+            } else {
+              setShowQuestionBank(false);
+              setStep(step + 1);
             }
-            setStep(step + 1);
           }}
           className="h-8.5 rounded-lg bg-accent px-4 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {step === 3 ? 'Завершить' : 'Далее →'}
+          {step === 4 ? 'Завершить' : 'Далее →'}
         </button>
       </div>
 
-      {/* МОДАЛКА СТАРТА ПРЕДПРОСМОТРА */}
-      {previewMode === 'start' && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closePreview();
-          }}
-        >
-          <div
+      {showSaveConfirmation && activeBankEntry && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4">
+          <section
             role="dialog"
             aria-modal="true"
-            aria-labelledby="preview-modal-title"
-            className="w-full max-w-[760px] overflow-hidden rounded-xl border border-dark-border bg-dark-panel shadow-2xl"
+            aria-labelledby="save-question-confirmation-title"
+            className="w-full max-w-80 rounded-md border border-dark-border bg-dark-panel shadow-2xl"
           >
-            <div className="flex items-start justify-between border-b border-dark-border px-5 py-4">
-              <div>
-                <h2
-                  id="preview-modal-title"
-                  className="text-sm font-semibold text-text-main"
-                >
-                  Предпросмотр · {previewTitle}
-                </h2>
-
-                <p className="mt-1 text-xs text-text-muted">
-                  как видит студент
-                </p>
-              </div>
-
+            <header className="flex items-center justify-between border-b border-dark-border px-4 py-3">
+              <h2
+                id="save-question-confirmation-title"
+                className="text-[11px] font-medium text-text-main"
+              >
+                Вопрос: используется в {activeBankEntry.usedIn}{' '}
+                {getTestCountLabel(activeBankEntry.usedIn)}
+              </h2>
               <button
                 type="button"
-                onClick={closePreview}
                 aria-label="Закрыть"
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-dark-border bg-dark-bg text-text-muted transition-colors hover:bg-dark-hover hover:text-text-main"
+                onClick={() => setShowSaveConfirmation(false)}
+                className="flex h-6 w-6 items-center justify-center rounded border border-dark-border text-text-muted hover:text-text-main"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
-            </div>
+            </header>
 
-            <div className="p-5">
-              <div className="rounded-xl border border-dark-border bg-dark-bg px-7 py-7">
-                <h1 className="text-lg font-semibold text-text-main">
-                  {previewTitle}
-                </h1>
-
-                <p className="mt-1 text-xs text-text-muted">
-                  {specialityTitle} · {questions.length} вопросов ·{' '}
-                  {previewTimeMin} мин · порог {passingScore}
-                </p>
-
-                <div className="my-4 border-t border-dark-border" />
-
-                <h3 className="text-xs font-semibold text-text-main">
-                  Инструкция
-                </h3>
-
-                <div className="mt-2 space-y-1 text-[11px] text-text-muted">
-                  <p>1. Внимательно читайте.</p>
-                  <p>2. {previewTimeMin} минут.</p>
-                  <p>3. Можно возвращаться.</p>
-                  <p>4. Обязательные — ★.</p>
-                </div>
-
-                <div className="my-4 border-t border-dark-border" />
-
-                <div className="flex items-center gap-4 text-[11px] text-text-muted">
-                  <span>{questions.length} вопр.</span>
-                  <span>{previewTimeMin} мин</span>
-                  <span>{passingScore} б</span>
-                </div>
-
-                <div className="mt-5 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={startPreviewPassing}
-                    className="h-9 rounded-md bg-accent px-8 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-                  >
-                    Начать тестирование
-                  </button>
-                </div>
+            <div className="space-y-2 px-4 py-4 text-[10px] leading-4 text-text-main">
+              <p>
+                Изменения отразятся во всех тестах, где используется этот
+                вопрос:
+              </p>
+              <div className="space-y-1 pt-2">
+                {activeBankTests.map((test) => (
+                  <p key={test.id}>«{test.title}»</p>
+                ))}
+                {unlistedBankTestCount > 0 && (
+                  <p className="text-text-muted">
+                    Ещё {unlistedBankTestCount}{' '}
+                    {getTestCountLabel(unlistedBankTestCount)} без названия
+                  </p>
+                )}
+                {activeBankEntry.usedIn === 0 && (
+                  <p className="text-text-muted">
+                    Пока не используется в тестах
+                  </p>
+                )}
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-dark-border px-5 py-3.5">
-              <span className="text-[11px] text-text-muted">
-                это режим предпросмотра, попытка не создаётся
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={closePreview}
-                  className="h-8 rounded-md border border-dark-border bg-dark-bg px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
-                >
-                  Закрыть
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleConfirmPublish}
-                  className="h-8 rounded-md bg-accent px-3.5 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-                >
-                  К публикации
-                </button>
-              </div>
-            </div>
-          </div>
+            <footer className="flex justify-end gap-2 border-t border-dark-border px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setShowSaveConfirmation(false)}
+                className="h-7 rounded-md border border-dark-border px-2.5 text-[10px] text-text-main hover:bg-dark-hover"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={confirmSaveActiveQuestion}
+                className="h-7 rounded-md bg-accent px-2.5 text-[10px] font-semibold text-dark-bg hover:bg-[#388BFD]"
+              >
+                Продолжить
+              </button>
+            </footer>
+          </section>
         </div>
       )}
-
-      {/* ПОЛНОЭКРАННЫЙ ПРЕДПРОСМОТР ПРОХОЖДЕНИЯ */}
-      {previewMode === 'passing' && renderPreviewPassing()}
     </div>
   );
 };
