@@ -48,11 +48,29 @@ def start_testing_attempt(
             detail="Тестирование недоступно для прохождения",
         )
 
+    # Повторное назначение не должно расходоваться при продолжении уже
+    # начатого прохождения: оно остаётся доступным для следующего запуска.
+    existing_attempt = (
+        db.query(models.TestingAttempt)
+        .filter(
+            models.TestingAttempt.testing_id == testing_id,
+            models.TestingAttempt.user_id == user.id,
+            models.TestingAttempt.status == TestingAttemptStatus.in_progress,
+        )
+        .first()
+    )
+    if existing_attempt:
+        return _to_attempt_response(existing_attempt)
+
     assignment = (
         db.query(models.TestAssignment)
         .filter(
             models.TestAssignment.testing_id == testing_id,
             models.TestAssignment.user_id == user.id,
+        )
+        .order_by(
+            (models.TestAssignment.status == AssignmentStatus.assigned).desc(),
+            models.TestAssignment.id.desc(),
         )
         .first()
     )
@@ -71,18 +89,6 @@ def start_testing_attempt(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Вы не записаны на это тестирование. Перейдите по ссылке-приглашению",
             )
-
-    existing_attempt = (
-        db.query(models.TestingAttempt)
-        .filter(
-            models.TestingAttempt.testing_id == testing_id,
-            models.TestingAttempt.user_id == user.id,
-            models.TestingAttempt.status == TestingAttemptStatus.in_progress,
-        )
-        .first()
-    )
-    if existing_attempt:
-        return _to_attempt_response(existing_attempt)
 
     entry_step = next((step for step in db_testing.test_links if step.is_entry), None)
     if not entry_step:
@@ -165,7 +171,9 @@ def finish_testing_attempt(
         .filter(
             models.TestAssignment.testing_id == attempt.testing_id,
             models.TestAssignment.user_id == attempt.user_id,
+            models.TestAssignment.status == AssignmentStatus.started,
         )
+        .order_by(models.TestAssignment.id.desc())
         .first()
     )
     if assignment:

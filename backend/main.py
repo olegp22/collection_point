@@ -9,6 +9,7 @@ from app.api.tests import tests_routers
 from app.api.testings import testings_router
 from app.api.participant import participant_router
 from app.api.results import results_router
+from app.api.assignments import assignments_router
 
 app = FastAPI()
 
@@ -35,3 +36,4 @@ app.include_router(tests_routers)
 app.include_router(testings_router)
 app.include_router(participant_router)
 app.include_router(results_router)
+app.include_router(assignments_router)

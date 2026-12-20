@@ -320,6 +320,7 @@ def join_testing_by_invite(db: Session, invite_code: str, user: models.User):
             models.TestAssignment.testing_id == db_testing.id,
             models.TestAssignment.user_id == user.id,
         )
+        .order_by(models.TestAssignment.id.desc())
         .first()
     )
     if existing:

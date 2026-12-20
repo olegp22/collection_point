@@ -306,7 +306,9 @@ def finish_test_attempt(
                     .filter(
                         models.TestAssignment.testing_id == testing_attempt.testing_id,
                         models.TestAssignment.user_id == testing_attempt.user_id,
+                        models.TestAssignment.status == AssignmentStatus.started,
                     )
+                    .order_by(models.TestAssignment.id.desc())
                     .first()
                 )
                 if assignment:
