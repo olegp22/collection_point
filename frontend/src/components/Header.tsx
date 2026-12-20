@@ -22,17 +22,6 @@ export const Header = () => {
         </span>
       </div>
 
-      {/* Поиск */}
-      <div className="absolute left-1/2 -translate-x-1/2 w-[min(40%,650px)]">
-        <input
-          type="text"
-          placeholder="Поиск..."
-          className="w-full h-9.75 bg-input-bg border border-dark-border 
-          rounded-lg pl-3 pr-4 text-sm text-text-main placeholder:text-[#6E7681] 
-          outline-none focus:border-accent"
-        />
-      </div>
-
       {/* Правая часть */}
       <div className="flex items-center gap-5 min-w-25 justify-end">
 

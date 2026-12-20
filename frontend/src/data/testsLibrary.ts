@@ -19,13 +19,15 @@ export interface SequenceItem {
 export interface TestQuestion {
   id: number;
   text: string;
-  type: 'single' | 'multiple' | 'matching' | 'sequence';
+  type: 'single' | 'multiple' | 'text' | 'matching' | 'sequence';
   options: TestOption[];
+  expectedAnswer?: string;
   points: number;
   isRequired: boolean;
   pairs?: MatchPair[];
   sequenceItems?: SequenceItem[];
   shuffleRight?: boolean;
+  bankSourceKey?: string;
 }
 
 export interface TestLibraryItem {
@@ -191,7 +193,27 @@ export const getTestsLibraryData = (): TestLibraryItem[] => {
       const parsed = JSON.parse(saved);
 
       if (Array.isArray(parsed)) {
-        return parsed as TestLibraryItem[];
+        const tests = parsed.map((test: unknown) => {
+          if (typeof test !== 'object' || test === null) return test;
+
+          const record = test as Record<string, unknown>;
+          const questions = Array.isArray(record.questions)
+            ? record.questions.map((question: unknown) => {
+                if (typeof question !== 'object' || question === null) {
+                  return question;
+                }
+
+                const questionRecord = question as Record<string, unknown>;
+                return questionRecord.type === 'number'
+                  ? { ...questionRecord, type: 'text' }
+                  : question;
+              })
+            : record.questions;
+
+          return { ...record, questions };
+        });
+
+        return tests as TestLibraryItem[];
       }
     }
   } catch (error) {
