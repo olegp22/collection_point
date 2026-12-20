@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { HelpCircle, Hexagon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 //выносим повторяющиеся классы tailwind
 const inputClass = "h-8.5 w-full rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent";
@@ -22,6 +23,7 @@ const LogoIcon = ({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) => {
 };
 
 export const Login = () => {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('ivan.petrov@company.ru');
   const [password, setPassword] = useState('password123');
   const [employeeCode, setEmployeeCode] = useState('');
@@ -36,7 +38,8 @@ export const Login = () => {
       return;
     }
 
-    setMessage('Авторизация пока не подключена к серверу.');
+    setMessage('');
+    navigate('/student/start', { replace: true });
   };
 
   return (

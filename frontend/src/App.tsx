@@ -7,6 +7,9 @@ import {
 import { DashboardLayout } from './components/DashboardLayout';
 
 import { Login } from './pages/Login';
+import { StudentStart } from './pages/StudentStart';
+import { StudentTest } from './pages/StudentTest';
+import { StudentResult } from './pages/StudentResult';
 import { About } from './pages/About';
 import { Home } from './pages/Home';
 import { Tests } from './pages/Tests';
@@ -28,10 +31,15 @@ function App() {
 
       {/*авторизация*/}
 
-      <Route
-        path="/login"
-        element={<Login />}
-      />
+      <Route path="/login" element={<Login />} />
+
+      {/*студенческие страницы (вне DashboardLayout, без сайдбара)*/}
+
+      <Route path="/student/start" element={<StudentStart />} />
+
+      <Route path="/student/test/:id" element={<StudentTest />} />
+
+      <Route path="/student/result/:id" element={<StudentResult />} />
 
       {/*основное приложение*/}
 
@@ -39,82 +47,43 @@ function App() {
 
         {/*обзор*/}
 
-        <Route
-          path="/"
-          element={<About />}
-        />
+        <Route path="/" element={<About />} />
 
         {/*тестирования*/}
 
-        <Route
-          path="/testing"
-          element={<Home />}
-        />
+        <Route path="/testing" element={<Home />} />
 
-        <Route
-          path="/testing/new"
-          element={<CreateTesting />}
-        />
+        <Route path="/testing/new" element={<CreateTesting />} />
 
-        <Route
-          path="/testing/:id"
-          element={<TestingDetails />}
-        />
+        <Route path="/testing/:id" element={<TestingDetails />} />
 
         {/*библиотека тестов*/}
 
-        <Route
-          path="/tests"
-          element={<Tests />}
-        />
+        <Route path="/tests" element={<Tests />} />
 
-        <Route
-          path="/tests/new"
-          element={<CreateTest />}
-        />
+        <Route path="/tests/new" element={<CreateTest />} />
 
-        <Route
-          path="/tests/:id"
-          element={<TestDetails />}
-        />
+        <Route path="/tests/:id" element={<TestDetails />} />
 
         {/*результаты*/}
 
-        <Route
-          path="/results"
-          element={<Results />}
-        />
+        <Route path="/results" element={<Results />} />
 
-        <Route
-          path="/results/:id"
-          element={<ResultDetails />}
-        />
+        <Route path="/results/:id" element={<ResultDetails />} />
 
         {/*студенты*/}
 
-        <Route
-          path="/students"
-          element={<Students />}
-        />
+        <Route path="/students" element={<Students />} />
 
-        <Route
-          path="/students/:id"
-          element={<StudentDetails />}
-        />
+        <Route path="/students/:id" element={<StudentDetails />} />
 
         {/*настройки*/}
 
-        <Route
-          path="/settings"
-          element={<Settings />}
-        />
+        <Route path="/settings" element={<Settings />} />
 
         {/*неизвестный адрес*/}
 
-        <Route
-          path="*"
-          element={<Navigate to="/" replace />}
-        />
+        <Route path="*" element={<Navigate to="/" replace />} />
 
       </Route>
 

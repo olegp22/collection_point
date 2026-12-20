@@ -1,6 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Plus, X, Eye, EyeOff, ChevronUp, ChevronDown } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  X,
+  Eye,
+  EyeOff,
+  ChevronUp,
+  ChevronDown,
+  Check,
+  AlertTriangle,
+} from 'lucide-react';
 
 import { mockSpecialities } from '../data/specialities';
 
@@ -78,6 +88,9 @@ interface Question {
   points: number;
   required: boolean;
 }
+
+type PublicationStatus = 'draft' | 'published' | 'archive';
+type PreviewMode = 'closed' | 'start' | 'passing';
 
 let nextId = 100;
 
@@ -191,6 +204,22 @@ const questionTypes: { value: QuestionType; label: string }[] = [
   { value: 'sequence', label: 'Последовательность' },
 ];
 
+const statusOptions: { value: PublicationStatus; label: string }[] = [
+  { value: 'draft', label: 'Черновик' },
+  { value: 'published', label: 'Опубликован' },
+  { value: 'archive', label: 'Архив' },
+];
+
+const formatTime = (seconds: number) => {
+  const safe = Math.max(0, seconds);
+  const minutes = Math.floor(safe / 60);
+  const remainingSeconds = safe % 60;
+
+  return `${String(minutes).padStart(2, '0')}:${String(
+    remainingSeconds,
+  ).padStart(2, '0')}`;
+};
+
 export const CreateTest = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -206,13 +235,38 @@ export const CreateTest = () => {
   const [description, setDescription] = useState('');
   const [step, setStep] = useState(1);
 
-  const steps = ['Основное', 'Вопросы', 'Оценка', 'Публикация'];
+  const steps = ['Основное', 'Вопросы', 'Публикация'];
 
   const [questions, setQuestions] = useState<Question[]>(initialQuestions);
   const [activeQuestionId, setActiveQuestionId] = useState(4);
   const [search, setSearch] = useState('');
   const [showPreview, setShowPreview] = useState(true);
   const [saved, setSaved] = useState(false);
+
+  // Параметры публикации
+  const [publicationStatus, setPublicationStatus] =
+    useState<PublicationStatus>('draft');
+  const [passingScore] = useState<number>(70);
+  const [timeLimit] = useState<string>('');
+
+  // Предпросмотр
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('closed');
+  const [previewFinished, setPreviewFinished] = useState(false);
+
+  // Состояние прохождения предпросмотра
+  const [previewStep, setPreviewStep] = useState(0);
+  const [previewSeconds, setPreviewSeconds] = useState(30 * 60);
+  const [previewSingle, setPreviewSingle] = useState<Record<number, number>>({});
+  const [previewMultiple, setPreviewMultiple] = useState<
+    Record<number, number[]>
+  >({});
+  const [previewText, setPreviewText] = useState<Record<number, string>>({});
+  const [previewMatching, setPreviewMatching] = useState<
+    Record<number, Record<number, string>>
+  >({});
+  const [previewSequence, setPreviewSequence] = useState<
+    Record<number, number[]>
+  >({});
 
   const activeQuestion =
     questions.find((question) => question.id === activeQuestionId) ??
@@ -232,6 +286,19 @@ export const CreateTest = () => {
     (sum, question) => sum + question.points,
     0,
   );
+
+  // Пункты проверки перед публикацией
+  const isTitleSet = title.trim().length > 0;
+  const areQuestionsFilled = questions.length > 0;
+  const isPassingScoreSet = passingScore > 0;
+  const isTimeLimitSet = timeLimit.trim().length > 0;
+
+  // Данные для предпросмотра
+  const previewTitle = title.trim() || 'Основы алгоритмов';
+  const specialityTitle =
+    mockSpecialities.find((item) => item.value === speciality)?.title ??
+    'Аналитик';
+  const previewTimeMin = timeLimit.trim() ? Number(timeLimit) : 30;
 
   const updateQuestion = (updates: Partial<Question>) => {
     setSaved(false);
@@ -296,7 +363,6 @@ export const CreateTest = () => {
     updateQuestion({ answers });
   };
 
-  // Обновление единственного правильного ответа (text/number)
   const updateExpectedAnswer = (text: string) => {
     const answer = activeQuestion.answers[0];
 
@@ -391,6 +457,139 @@ export const CreateTest = () => {
 
   const handleFinish = () => navigate(returnTo);
 
+  const resetPreviewPassing = () => {
+    setPreviewStep(0);
+    setPreviewSeconds(previewTimeMin * 60);
+    setPreviewSingle({});
+    setPreviewMultiple({});
+    setPreviewText({});
+    setPreviewMatching({});
+    setPreviewSequence({});
+    setPreviewFinished(false);
+  };
+
+  const openPreview = () => {
+    resetPreviewPassing();
+    setPreviewMode('start');
+  };
+
+  const closePreview = () => {
+    setPreviewMode('closed');
+    setPreviewFinished(false);
+  };
+
+  const startPreviewPassing = () => {
+    resetPreviewPassing();
+    setPreviewMode('passing');
+  };
+
+  const handleConfirmPublish = () => {
+    setPreviewMode('closed');
+    handleFinish();
+  };
+
+  // Таймер предпросмотра
+  useEffect(() => {
+    if (previewMode !== 'passing' || previewFinished) return;
+
+    const timer = window.setInterval(() => {
+      setPreviewSeconds((previous) => Math.max(0, previous - 1));
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [previewMode, previewFinished]);
+
+  // Автозавершение по таймеру в предпросмотре
+  useEffect(() => {
+    if (previewMode === 'passing' && previewSeconds === 0 && !previewFinished) {
+      setPreviewFinished(true);
+    }
+  }, [previewMode, previewSeconds, previewFinished]);
+
+  // ---------- Помощники предпросмотра прохождения ----------
+
+  const currentPreviewQuestion =
+    questions[Math.min(previewStep, questions.length - 1)];
+
+  const isPreviewQuestionAnswered = (question: Question): boolean => {
+    if (question.type === 'single') {
+      return previewSingle[question.id] !== undefined;
+    }
+    if (question.type === 'multiple') {
+      return (previewMultiple[question.id] ?? []).length > 0;
+    }
+    if (question.type === 'text' || question.type === 'number') {
+      return (previewText[question.id] ?? '').trim().length > 0;
+    }
+    if (question.type === 'matching') {
+      const current = previewMatching[question.id] ?? {};
+      return Object.values(current).filter(Boolean).length > 0;
+    }
+    if (question.type === 'sequence') {
+      return (previewSequence[question.id] ?? []).length > 0;
+    }
+    return false;
+  };
+
+  const previewAnsweredCount = questions.filter(isPreviewQuestionAnswered).length;
+  const previewProgressPercent =
+    questions.length > 0
+      ? Math.round((previewAnsweredCount / questions.length) * 100)
+      : 0;
+
+  const selectPreviewSingle = (questionId: number, answerId: number) => {
+    setPreviewSingle((prev) => ({ ...prev, [questionId]: answerId }));
+  };
+
+  const togglePreviewMultiple = (questionId: number, answerId: number) => {
+    setPreviewMultiple((prev) => {
+      const current = prev[questionId] ?? [];
+      const next = current.includes(answerId)
+        ? current.filter((id) => id !== answerId)
+        : [...current, answerId];
+      return { ...prev, [questionId]: next };
+    });
+  };
+
+  const setPreviewTextValue = (questionId: number, value: string) => {
+    setPreviewText((prev) => ({ ...prev, [questionId]: value }));
+  };
+
+  const setPreviewMatchingValue = (
+    questionId: number,
+    pairId: number,
+    value: string,
+  ) => {
+    setPreviewMatching((prev) => ({
+      ...prev,
+      [questionId]: {
+        ...(prev[questionId] ?? {}),
+        [pairId]: value,
+      },
+    }));
+  };
+
+  const getPreviewSequenceOrder = (question: Question): number[] => {
+    const existing = previewSequence[question.id];
+    if (existing && existing.length > 0) return existing;
+    return question.sequenceItems.map((item) => item.id);
+  };
+
+  const movePreviewSequence = (
+    question: Question,
+    index: number,
+    direction: -1 | 1,
+  ) => {
+    const current = getPreviewSequenceOrder(question);
+    const target = index + direction;
+    if (target < 0 || target >= current.length) return;
+
+    const next = [...current];
+    [next[index], next[target]] = [next[target], next[index]];
+
+    setPreviewSequence((prev) => ({ ...prev, [question.id]: next }));
+  };
+
   const Preview = () => {
     if (!activeQuestion) return null;
 
@@ -417,7 +616,6 @@ export const CreateTest = () => {
           {activeQuestion.text || 'Текст вопроса'}
         </h3>
 
-        {/* Один / Несколько ответов */}
         {(type === 'single' || type === 'multiple') && (
           <div className="space-y-1.5">
             {activeQuestion.answers.map((answer) => (
@@ -535,6 +733,444 @@ export const CreateTest = () => {
     );
   };
 
+  // ---------- Полноэкранный предпросмотр прохождения ----------
+
+  const renderPreviewPassing = () => {
+    if (!currentPreviewQuestion) return null;
+
+    const question = currentPreviewQuestion;
+    const questionIndex = questions.findIndex((q) => q.id === question.id);
+    const questionNumber = questionIndex + 1;
+    const isLast = questionIndex === questions.length - 1;
+
+    const selectedSingle = previewSingle[question.id];
+    const selectedMultiple = previewMultiple[question.id] ?? [];
+    const textValue = previewText[question.id] ?? '';
+    const matchingValue = previewMatching[question.id] ?? {};
+    const sequenceOrder = getPreviewSequenceOrder(question);
+
+    const sequenceMap = new Map(
+      question.sequenceItems.map((item) => [item.id, item]),
+    );
+
+    return (
+      <div className="fixed inset-0 z-50 flex h-screen w-full flex-col overflow-hidden bg-dark-bg text-text-main">
+
+        {/* ШАПКА ПРЕДПРОСМОТРА */}
+        <header className="h-17 shrink-0 flex items-center justify-between px-7 border-b border-dark-border bg-[#161B22]">
+          <div className="flex items-center gap-3 min-w-55">
+            <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center">
+              <svg viewBox="0 0 24 24" className="w-5 h-5">
+                <polygon
+                  points="12,2 20,7 20,17 12,22 4,17 4,7"
+                  fill="#0D1117"
+                />
+              </svg>
+            </div>
+
+            <span className="font-semibold text-base">testcore</span>
+
+            <span className="rounded bg-[#3B321B] px-2 py-0.5 text-[10px] font-medium text-[#D29922]">
+              ПРЕДПРОСМОТР
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="text-sm font-semibold tabular-nums text-text-main">
+              {formatTime(previewSeconds)}
+            </span>
+
+            <div className="h-1.5 w-12 overflow-hidden rounded-full bg-dark-border">
+              <div
+                className="h-full rounded-full bg-accent transition-all duration-200"
+                style={{ width: `${previewProgressPercent}%` }}
+              />
+            </div>
+
+            <span className="text-xs tabular-nums text-text-muted">
+              {questionNumber} / {questions.length}
+            </span>
+
+            <button
+              type="button"
+              onClick={closePreview}
+              aria-label="Закрыть предпросмотр"
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-dark-border text-text-muted transition-colors hover:bg-dark-hover hover:text-text-main"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </header>
+
+        {previewFinished ? (
+          <main className="flex flex-1 items-center justify-center p-6">
+            <div className="w-full max-w-[420px] rounded-xl border border-dark-border bg-dark-panel p-6 text-center">
+              <h2 className="text-base font-semibold text-text-main">
+                Предпросмотр завершён
+              </h2>
+
+              <p className="mt-2 text-xs text-text-muted">
+                Отвечено {previewAnsweredCount} из {questions.length}. Попытка не
+                сохраняется — это режим предпросмотра.
+              </p>
+
+              <div className="mt-5 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={startPreviewPassing}
+                  className="h-8 rounded-md border border-dark-border bg-dark-bg px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
+                >
+                  Пройти ещё раз
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('start')}
+                  className="h-8 rounded-md bg-accent px-3.5 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                >
+                  К публикации
+                </button>
+              </div>
+            </div>
+          </main>
+        ) : (
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+
+            {/* ВОПРОС */}
+            <main className="min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
+              <div className="mx-auto max-w-[860px]">
+
+                <div className="flex items-center gap-1 text-xs text-text-muted">
+                  <span>Вопрос {question.number || questionNumber}</span>
+
+                  {question.required && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[#D29922]">★</span>
+                      <span className="text-[#D29922]">обязательный</span>
+                    </>
+                  )}
+
+                  <span>·</span>
+                  <span>{question.points} б</span>
+                </div>
+
+                <h1 className="mt-2 mb-5 text-base font-semibold text-text-main">
+                  {question.text || 'Текст вопроса'}
+                </h1>
+
+                {/* single / multiple */}
+                {(question.type === 'single' ||
+                  question.type === 'multiple') && (
+                  <div className="space-y-2">
+                    {question.answers.map((answer, index) => {
+                      const isMultiple = question.type === 'multiple';
+                      const isSelected = isMultiple
+                        ? selectedMultiple.includes(answer.id)
+                        : selectedSingle === answer.id;
+
+                      return (
+                        <button
+                          key={answer.id}
+                          type="button"
+                          onClick={() =>
+                            isMultiple
+                              ? togglePreviewMultiple(question.id, answer.id)
+                              : selectPreviewSingle(question.id, answer.id)
+                          }
+                          className={`flex min-h-12 w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
+                            isSelected
+                              ? 'border-accent bg-[#162A42]'
+                              : 'border-dark-border bg-dark-panel/60 hover:border-[#484F58]'
+                          }`}
+                        >
+                          {isMultiple ? (
+                            <span
+                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${
+                                isSelected
+                                  ? 'border-accent bg-accent text-dark-bg'
+                                  : 'border-[#6E7681]'
+                              }`}
+                            >
+                              {isSelected && <Check size={12} strokeWidth={3} />}
+                            </span>
+                          ) : (
+                            <span
+                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${
+                                isSelected ? 'border-accent' : 'border-[#6E7681]'
+                              }`}
+                            >
+                              {isSelected && (
+                                <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+                              )}
+                            </span>
+                          )}
+
+                          <span className="text-xs text-text-main">
+                            {answer.text || `Вариант ${index + 1}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    {question.type === 'multiple' && (
+                      <p className="mt-3 text-[10px] uppercase tracking-wider text-text-muted">
+                        можно выбрать несколько вариантов
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* text */}
+                {question.type === 'text' && (
+                  <textarea
+                    value={textValue}
+                    onChange={(e) =>
+                      setPreviewTextValue(question.id, e.target.value)
+                    }
+                    placeholder="Введите ваш ответ..."
+                    rows={5}
+                    className={textareaClass}
+                  />
+                )}
+
+                {/* number */}
+                {question.type === 'number' && (
+                  <input
+                    type="number"
+                    value={textValue}
+                    onChange={(e) =>
+                      setPreviewTextValue(question.id, e.target.value)
+                    }
+                    placeholder="Введите число..."
+                    className={inputClass}
+                  />
+                )}
+
+                {/* matching */}
+                {question.type === 'matching' && (
+                  <div className="rounded-xl border border-dark-border bg-dark-panel p-4">
+                    <p className="mb-3 text-xs font-semibold text-text-main">
+                      Сопоставьте элементы
+                    </p>
+
+                    <div className="space-y-2">
+                      {question.pairs.map((pair) => (
+                        <div key={pair.id} className="flex items-center gap-2">
+                          <div className="flex h-9 min-w-0 flex-1 items-center rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main">
+                            {pair.left || 'Элемент'}
+                          </div>
+
+                          <span className="text-xs text-text-muted">⇄</span>
+
+                          <select
+                            value={matchingValue[pair.id] ?? ''}
+                            onChange={(e) =>
+                              setPreviewMatchingValue(
+                                question.id,
+                                pair.id,
+                                e.target.value,
+                              )
+                            }
+                            className="h-9 min-w-0 flex-1 rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none focus:border-accent"
+                          >
+                            <option value="">Выберите</option>
+
+                            {question.pairs.map((item, idx) => (
+                              <option
+                                key={`${item.id}-${idx}`}
+                                value={item.right}
+                              >
+                                {item.right || 'Соответствие'}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* sequence */}
+                {question.type === 'sequence' && (
+                  <div className="rounded-xl border border-dark-border bg-dark-panel p-4">
+                    <p className="mb-3 text-xs font-semibold text-text-main">
+                      Расставьте по порядку
+                    </p>
+
+                    <div className="space-y-2">
+                      {sequenceOrder.map((itemId, index) => {
+                        const item = sequenceMap.get(itemId);
+                        if (!item) return null;
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex h-9 items-center gap-2 rounded-md border border-dark-border bg-input-bg px-3"
+                          >
+                            <span className="text-xs text-text-muted">≡</span>
+
+                            <span className="text-xs text-text-muted">
+                              {index + 1}.
+                            </span>
+
+                            <span className="min-w-0 flex-1 truncate text-xs text-text-main">
+                              {item.text || 'Элемент'}
+                            </span>
+
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() =>
+                                movePreviewSequence(question, index, -1)
+                              }
+                              className="text-text-muted hover:text-accent disabled:opacity-20"
+                              aria-label="Переместить вверх"
+                            >
+                              <ChevronUp size={15} />
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={index === sequenceOrder.length - 1}
+                              onClick={() =>
+                                movePreviewSequence(question, index, 1)
+                              }
+                              className="text-text-muted hover:text-accent disabled:opacity-20"
+                              aria-label="Переместить вниз"
+                            >
+                              <ChevronDown size={15} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* НАВИГАЦИЯ */}
+                <div className="mt-8 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewStep((prev) => Math.max(0, prev - 1))
+                    }
+                    disabled={previewStep === 0}
+                    className="h-8.5 rounded-md border border-dark-border bg-dark-panel px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    ← Назад
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isLast) {
+                        setPreviewFinished(true);
+                        return;
+                      }
+                      setPreviewStep((prev) =>
+                        Math.min(questions.length - 1, prev + 1),
+                      );
+                    }}
+                    className="h-8.5 rounded-md bg-accent px-4 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                  >
+                    {isLast ? 'Завершить' : 'Далее →'}
+                  </button>
+                </div>
+
+              </div>
+            </main>
+
+            {/* КАРТА ВОПРОСОВ */}
+            <aside className="w-64 shrink-0 overflow-y-auto border-l border-dark-border bg-dark-panel p-4">
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                КАРТА ВОПРОСОВ
+              </h2>
+
+              <div className="grid grid-cols-5 gap-2">
+                {questions.map((q, idx) => {
+                  const isCurrent = idx === previewStep;
+                  const answered = isPreviewQuestionAnswered(q);
+
+                  let boxClass =
+                    'border-dark-border bg-input-bg text-text-muted hover:border-[#484F58]';
+                  if (isCurrent) {
+                    boxClass = 'border-accent bg-[#1C2D41] text-accent';
+                  } else if (answered) {
+                    boxClass = 'border-[#238636] bg-[#12271F] text-[#3FB950]';
+                  }
+
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setPreviewStep(idx)}
+                      className={`flex h-8 items-center justify-center rounded-md border text-xs font-medium transition-colors ${boxClass}`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-text-muted">
+                <span>
+                  <span className="text-[#3FB950]">✓</span> отвечен
+                </span>
+                <span>
+                  <span className="text-accent">●</span> текущий
+                </span>
+                <span>
+                  <span className="text-text-muted">○</span> пусто
+                </span>
+              </div>
+
+              <div className="my-4 border-t border-dark-border" />
+
+              <p className="text-xs text-text-muted">
+                Отвечено {previewAnsweredCount} из {questions.length}
+              </p>
+
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-dark-border">
+                <div
+                  className="h-full rounded-full bg-accent transition-all duration-200"
+                  style={{ width: `${previewProgressPercent}%` }}
+                />
+              </div>
+            </aside>
+
+          </div>
+        )}
+
+        {/* НИЖНЯЯ ПАНЕЛЬ ПРЕДПРОСМОТРА */}
+        <footer className="h-14 shrink-0 border-t border-dark-border bg-dark-panel px-6 flex items-center justify-between">
+          <span className="text-[11px] text-text-muted">
+            это режим предпросмотра, попытка не создаётся
+          </span>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPreviewMode('start')}
+              className="h-8 rounded-md border border-dark-border bg-dark-bg px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
+            >
+              К старту
+            </button>
+
+            <button
+              type="button"
+              onClick={closePreview}
+              className="h-8 rounded-md bg-accent px-3.5 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+            >
+              Закрыть предпросмотр
+            </button>
+          </div>
+        </footer>
+
+      </div>
+    );
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-dark-bg">
       {/* Верхняя панель */}
@@ -558,7 +1194,7 @@ export const CreateTest = () => {
 
       {/* Этапы создания */}
       <div className="flex h-12.5 shrink-0 items-center border-b border-dark-border bg-dark-panel px-5 md:px-8">
-        <div className="mx-auto grid w-full max-w-262.5 grid-cols-4">
+        <div className="mx-auto grid w-full max-w-262.5 grid-cols-3">
           {steps.map((item, index) => {
             const stepNumber = index + 1;
             const isActive = step === stepNumber;
@@ -568,7 +1204,7 @@ export const CreateTest = () => {
               <div
                 key={item}
                 className={`flex items-center gap-2.5 px-3 ${
-                  index !== 3 ? 'border-r border-dark-border' : ''
+                  index !== 2 ? 'border-r border-dark-border' : ''
                 }`}
               >
                 <div
@@ -656,7 +1292,6 @@ export const CreateTest = () => {
         {/* Этап 2 — Вопросы */}
         {step === 2 && (
           <div className="flex h-full min-h-0 flex-col">
-            {/* Заголовок */}
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-dark-border px-4 md:px-5">
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-semibold text-text-main">
@@ -695,7 +1330,6 @@ export const CreateTest = () => {
               </div>
             </div>
 
-            {/* Три колонки */}
             <div
               className={`grid min-h-0 flex-1 grid-cols-1 overflow-auto ${
                 showPreview
@@ -807,7 +1441,6 @@ export const CreateTest = () => {
                       />
                     </Field>
 
-                    {/* Один и несколько ответов */}
                     {(activeQuestion.type === 'single' ||
                       activeQuestion.type === 'multiple') && (
                       <section>
@@ -867,7 +1500,6 @@ export const CreateTest = () => {
                       </section>
                     )}
 
-                    {/* Текстовый ответ */}
                     {activeQuestion.type === 'text' && (
                       <section>
                         <Field label="Ожидаемый ответ">
@@ -888,7 +1520,6 @@ export const CreateTest = () => {
                       </section>
                     )}
 
-                    {/* Числовой ответ */}
                     {activeQuestion.type === 'number' && (
                       <section>
                         <Field label="Правильный числовой ответ">
@@ -905,7 +1536,6 @@ export const CreateTest = () => {
                       </section>
                     )}
 
-                    {/* Соотнесение */}
                     {activeQuestion.type === 'matching' && (
                       <section>
                         <SectionHeader
@@ -968,7 +1598,6 @@ export const CreateTest = () => {
                       </section>
                     )}
 
-                    {/* Последовательность */}
                     {activeQuestion.type === 'sequence' && (
                       <section>
                         <SectionHeader
@@ -1043,7 +1672,6 @@ export const CreateTest = () => {
                       </section>
                     )}
 
-                    {/* Оценка */}
                     <section className="max-w-40">
                       <Field label="Баллы">
                         <input
@@ -1060,7 +1688,6 @@ export const CreateTest = () => {
                       </Field>
                     </section>
 
-                    {/* Обязательный */}
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-text-muted">
                       <input
                         type="checkbox"
@@ -1086,27 +1713,109 @@ export const CreateTest = () => {
           </div>
         )}
 
-        {/* Этапы 3 и 4 */}
-        {step >= 3 && (
+        {/* Этап 3 — Публикация */}
+        {step === 3 && (
           <div className="h-full overflow-auto px-5 pb-5 pt-6 md:px-8">
             <div className="mx-auto max-w-278.75">
               <h1 className="mb-1 text-xl font-semibold text-text-main">
-                {steps[step - 1]}
+                Публикация
               </h1>
 
               <p className="mb-5 text-xs text-text-muted">
-                Следующий этап создания теста.
+                Статус теста и проверка перед публикацией
               </p>
 
-              <div className="rounded-lg border border-dark-border bg-dark-panel p-5">
-                <h2 className="text-sm font-semibold text-text-main">
-                  {steps[step - 1]}
+              {/* СТАТУС */}
+              <section className="rounded-xl border border-dark-border bg-dark-panel p-5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  СТАТУС
                 </h2>
 
-                <p className="mt-2 text-xs text-text-muted">
-                  Настройки будут добавлены на следующем этапе разработки.
-                </p>
-              </div>
+                <div className="mt-3 flex flex-wrap items-center gap-6">
+                  {statusOptions.map((option) => {
+                    const isActive = publicationStatus === option.value;
+
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setPublicationStatus(option.value)}
+                        className={`text-xs transition-colors ${
+                          isActive
+                            ? 'font-semibold text-text-main'
+                            : 'text-text-muted hover:text-text-main'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* ПРОВЕРКА ПЕРЕД ПУБЛИКАЦИЕЙ */}
+              <section className="mt-4 rounded-xl border border-dark-border bg-dark-panel p-5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  ПРОВЕРКА ПЕРЕД ПУБЛИКАЦИЕЙ
+                </h2>
+
+                <div className="mt-3 flex flex-col gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-text-muted">
+                    {isTitleSet ? (
+                      <Check size={14} className="text-[#3FB950]" />
+                    ) : (
+                      <AlertTriangle size={14} className="text-[#D29922]" />
+                    )}
+                    <span className={isTitleSet ? '' : 'text-[#D29922]'}>
+                      {isTitleSet ? 'название задано' : 'название не задано'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-text-muted">
+                    {areQuestionsFilled ? (
+                      <Check size={14} className="text-[#3FB950]" />
+                    ) : (
+                      <AlertTriangle size={14} className="text-[#D29922]" />
+                    )}
+                    <span className={areQuestionsFilled ? '' : 'text-[#D29922]'}>
+                      {areQuestionsFilled
+                        ? `${questions.length} вопросов заполнены`
+                        : 'вопросы не добавлены'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-text-muted">
+                    {isPassingScoreSet ? (
+                      <Check size={14} className="text-[#3FB950]" />
+                    ) : (
+                      <AlertTriangle size={14} className="text-[#D29922]" />
+                    )}
+                    <span className={isPassingScoreSet ? '' : 'text-[#D29922]'}>
+                      {isPassingScoreSet
+                        ? `порог задан (${passingScore} б)`
+                        : 'порог не задан'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {isTimeLimitSet ? (
+                      <>
+                        <Check size={14} className="text-[#3FB950]" />
+                        <span className="text-text-muted">
+                          ограничение времени задано ({timeLimit} мин)
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle size={14} className="text-[#D29922]" />
+                        <span className="text-[#D29922]">
+                          ограничение времени не задано
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         )}
@@ -1116,9 +1825,7 @@ export const CreateTest = () => {
       <div className="flex h-14 shrink-0 items-center justify-between border-t border-dark-border bg-dark-panel px-5 md:px-8">
         <button
           type="button"
-          onClick={() =>
-            step === 1 ? navigate(returnTo) : setStep(step - 1)
-          }
+          onClick={() => (step === 1 ? navigate(returnTo) : setStep(step - 1))}
           className="h-8.5 rounded-lg border border-dark-border bg-dark-panel px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
         >
           {step === 1 ? 'Отмена' : '← Назад'}
@@ -1127,12 +1834,130 @@ export const CreateTest = () => {
         <button
           type="button"
           disabled={step === 1 && (!title.trim() || !speciality)}
-          onClick={() => (step === 4 ? handleFinish() : setStep(step + 1))}
+          onClick={() => {
+            if (step === 3) {
+              openPreview();
+              return;
+            }
+            setStep(step + 1);
+          }}
           className="h-8.5 rounded-lg bg-accent px-4 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {step === 4 ? 'Завершить' : 'Далее →'}
+          {step === 3 ? 'Завершить' : 'Далее →'}
         </button>
       </div>
+
+      {/* МОДАЛКА СТАРТА ПРЕДПРОСМОТРА */}
+      {previewMode === 'start' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closePreview();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="preview-modal-title"
+            className="w-full max-w-[760px] overflow-hidden rounded-xl border border-dark-border bg-dark-panel shadow-2xl"
+          >
+            <div className="flex items-start justify-between border-b border-dark-border px-5 py-4">
+              <div>
+                <h2
+                  id="preview-modal-title"
+                  className="text-sm font-semibold text-text-main"
+                >
+                  Предпросмотр · {previewTitle}
+                </h2>
+
+                <p className="mt-1 text-xs text-text-muted">
+                  как видит студент
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closePreview}
+                aria-label="Закрыть"
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-dark-border bg-dark-bg text-text-muted transition-colors hover:bg-dark-hover hover:text-text-main"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="p-5">
+              <div className="rounded-xl border border-dark-border bg-dark-bg px-7 py-7">
+                <h1 className="text-lg font-semibold text-text-main">
+                  {previewTitle}
+                </h1>
+
+                <p className="mt-1 text-xs text-text-muted">
+                  {specialityTitle} · {questions.length} вопросов ·{' '}
+                  {previewTimeMin} мин · порог {passingScore}
+                </p>
+
+                <div className="my-4 border-t border-dark-border" />
+
+                <h3 className="text-xs font-semibold text-text-main">
+                  Инструкция
+                </h3>
+
+                <div className="mt-2 space-y-1 text-[11px] text-text-muted">
+                  <p>1. Внимательно читайте.</p>
+                  <p>2. {previewTimeMin} минут.</p>
+                  <p>3. Можно возвращаться.</p>
+                  <p>4. Обязательные — ★.</p>
+                </div>
+
+                <div className="my-4 border-t border-dark-border" />
+
+                <div className="flex items-center gap-4 text-[11px] text-text-muted">
+                  <span>{questions.length} вопр.</span>
+                  <span>{previewTimeMin} мин</span>
+                  <span>{passingScore} б</span>
+                </div>
+
+                <div className="mt-5 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={startPreviewPassing}
+                    className="h-9 rounded-md bg-accent px-8 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                  >
+                    Начать тестирование
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-dark-border px-5 py-3.5">
+              <span className="text-[11px] text-text-muted">
+                это режим предпросмотра, попытка не создаётся
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={closePreview}
+                  className="h-8 rounded-md border border-dark-border bg-dark-bg px-3.5 text-xs text-text-main transition-colors hover:bg-dark-hover"
+                >
+                  Закрыть
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleConfirmPublish}
+                  className="h-8 rounded-md bg-accent px-3.5 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
+                >
+                  К публикации
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ПОЛНОЭКРАННЫЙ ПРЕДПРОСМОТР ПРОХОЖДЕНИЯ */}
+      {previewMode === 'passing' && renderPreviewPassing()}
     </div>
   );
 };
