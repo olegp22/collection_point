@@ -1,3 +1,4 @@
+
 import {
   Routes,
   Route,
@@ -6,8 +7,11 @@ import {
 
 import { DashboardLayout } from './components/DashboardLayout';
 
+// Авторизация
 import { Login } from './pages/Login';
 import { Registration } from './pages/Registration';
+
+// Основные страницы
 import { About } from './pages/About';
 import { Home } from './pages/Home';
 import { Tests } from './pages/Tests';
@@ -18,17 +22,24 @@ import { TestDetails } from './pages/TestDetails';
 import { Settings } from './pages/Settings';
 import { QuestionBank } from './pages/QuestionBank';
 
+// Результаты организатора
 import { Results } from './pages/Results';
 import { ResultDetails } from './pages/ResultDetails';
 
+// Студенты
 import { Students } from './pages/Students';
 import { StudentDetails } from './pages/StudentDetails';
+
+// Страницы студента
+import { StudentStart } from './pages/StudentStart';
+import { StudentTest } from './pages/StudentTest';
+import { StudentResult } from './pages/StudentResult';
 
 function App() {
   return (
     <Routes>
 
-      {/*авторизация*/}
+      {/* Авторизация */}
 
       <Route
         path="/login"
@@ -40,18 +51,18 @@ function App() {
         element={<Registration />}
       />
 
-      {/*основное приложение*/}
+      {/* Основное приложение организатора */}
 
       <Route element={<DashboardLayout />}>
 
-        {/*обзор*/}
+        {/* Обзор */}
 
         <Route
           path="/"
           element={<About />}
         />
 
-        {/*тестирования*/}
+        {/* Тестирования */}
 
         <Route
           path="/testing"
@@ -68,7 +79,7 @@ function App() {
           element={<TestingDetails />}
         />
 
-        {/*библиотека тестов*/}
+        {/* Библиотека тестов */}
 
         <Route
           path="/tests"
@@ -85,12 +96,14 @@ function App() {
           element={<TestDetails />}
         />
 
+        {/* Банк вопросов */}
+
         <Route
           path="/questions"
           element={<QuestionBank />}
         />
 
-        {/*результаты*/}
+        {/* Результаты */}
 
         <Route
           path="/results"
@@ -102,7 +115,7 @@ function App() {
           element={<ResultDetails />}
         />
 
-        {/*студенты*/}
+        {/* Студенты */}
 
         <Route
           path="/students"
@@ -114,21 +127,45 @@ function App() {
           element={<StudentDetails />}
         />
 
-        {/*настройки*/}
+        {/* Настройки */}
 
         <Route
           path="/settings"
           element={<Settings />}
         />
 
-        {/*неизвестный адрес*/}
-
-        <Route
-          path="*"
-          element={<Navigate to="/" replace />}
-        />
-
       </Route>
+
+      {/* Студенческая часть — без DashboardLayout */}
+
+      <Route
+        path="/student"
+        element={<StudentStart />}
+      />
+
+      <Route
+        path="/student/test/:testId"
+        element={<StudentTest />}
+      />
+
+      <Route
+        path="/student/result/:attemptId"
+        element={<StudentResult />}
+      />
+
+      {/* Демонстрационные состояния результата */}
+
+      <Route
+        path="/student/result"
+        element={<StudentResult />}
+      />
+
+      {/* Неизвестный адрес */}
+
+      <Route
+        path="*"
+        element={<Navigate to="/" replace />}
+      />
 
     </Routes>
   );
