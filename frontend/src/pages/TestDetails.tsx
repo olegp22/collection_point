@@ -2,11 +2,27 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, ChevronRight, X } from 'lucide-react';
 import { NumberStepper } from '../components/NumberStepper';
+import {
+  MatchingQuestionEditor,
+  MultipleChoiceQuestionEditor,
+  ParameterizedTaskEditor,
+  ParameterizedTaskMismatchAlert,
+  ParameterizedTaskPreview,
+  SequenceQuestionEditor,
+  SingleChoiceQuestionEditor,
+  TextAnswerQuestionEditor,
+} from '../components/question-editors';
+import type {
+  ChoiceEditorOption,
+  MatchingEditorPair,
+  SequenceEditorItem,
+} from '../components/question-editors';
 import { mockTestsLibraryData } from '../data/testsLibrary';
 import type { TestQuestion } from '../data/testsLibrary';
 import { mockSpecialities } from '../data/specialities';
 import {
   getQuestionBank,
+  createDefaultParameterizedTask,
   saveQuestionBank,
   type Question,
   type QuestionBankEntry,
@@ -27,6 +43,7 @@ const TYPE_MARK: Record<TestQuestion['type'], string> = {
   text: 'T',
   matching: '⇄',
   sequence: '≡',
+  parameterized: '{x}',
 };
 const TYPE_LABEL: Record<TestQuestion['type'], string> = {
   single: 'Один ответ',
@@ -34,6 +51,7 @@ const TYPE_LABEL: Record<TestQuestion['type'], string> = {
   text: 'Текстовый ответ',
   matching: 'Соотнесение',
   sequence: 'Последовательность',
+  parameterized: 'Параметризованная задача',
 };
 
 const STATUS_OPTIONS = ['Опубликован', 'Черновик', 'Архив'];
@@ -47,15 +65,6 @@ type PreviewResponse = {
   matching: Record<string, string>;
   sequenceIds: string[];
 };
-
-function swapItemsById<T extends { id: string }>(items: T[], sourceId: string, targetId: string) {
-  const s = items.findIndex((i) => i.id === sourceId);
-  const t = items.findIndex((i) => i.id === targetId);
-  if (s < 0 || t < 0 || s === t) return items;
-  const next = [...items];
-  [next[s], next[t]] = [next[t], next[s]];
-  return next;
-}
 
 const getBankSourceKey = (entry: QuestionBankEntry) =>
   entry.sourceKey ?? entry.question.bankSourceKey ?? `bank:${entry.id}`;
@@ -97,6 +106,17 @@ const bankQuestionToTestQuestion = (
       text: item.text,
     })),
     shuffleRight: question.shuffle,
+    parameterizedTask: question.parameterizedTask
+      ? {
+          ...question.parameterizedTask,
+          parameters: question.parameterizedTask.parameters.map((parameter) => ({
+            ...parameter,
+            allowedValues: parameter.allowedValues
+              ? [...parameter.allowedValues]
+              : undefined,
+          })),
+        }
+      : undefined,
     bankSourceKey: sourceKey,
   };
 };
@@ -137,6 +157,17 @@ const testQuestionToBankQuestion = (
     shuffle: question.shuffleRight ?? false,
     points: question.points,
     required: question.isRequired,
+    parameterizedTask: question.parameterizedTask
+      ? {
+          ...question.parameterizedTask,
+          parameters: question.parameterizedTask.parameters.map((parameter) => ({
+            ...parameter,
+            allowedValues: parameter.allowedValues
+              ? [...parameter.allowedValues]
+              : undefined,
+          })),
+        }
+      : undefined,
     bankSourceKey: sourceKey,
   };
 };
@@ -174,7 +205,6 @@ function TestDetails() {
   const [showQuestionBank, setShowQuestionBank] = useState(false);
   const [showSaveConfirmation, setShowSaveConfirmation] = useState(false);
   const [showUsedInTestsPopover, setShowUsedInTestsPopover] = useState(false);
-  const [draggedAnswer, setDraggedAnswer] = useState<{ type: 'option' | 'sequence'; id: string } | null>(null);
   const [draggedQuestionId, setDraggedQuestionId] = useState<number | null>(null);
 
   const activeQuestion = questions.find((q) => q.id === activeQuestionId);
@@ -234,9 +264,20 @@ function TestDetails() {
       if (q.type === 'text') {
         return Boolean(q.expectedAnswer?.trim());
       }
+      if (q.type === 'parameterized') {
+        return Boolean(
+          q.parameterizedTask?.answerFormula.trim() &&
+            q.parameterizedTask.parameters.length > 0 &&
+            q.parameterizedTask.parameters.every(
+              (parameter) =>
+                /^[A-Za-z][A-Za-z0-9_]*$/.test(parameter.name) &&
+                parameter.minimum <= parameter.maximum,
+            ),
+        );
+      }
       if (q.type === 'matching') {
         const pairs = q.pairs ?? [];
-        return pairs.length >= 1 && pairs.every((p) => p.left.trim() && p.right.trim());
+        return pairs.length >= 2 && pairs.every((p) => p.left.trim() && p.right.trim());
       }
       const items = q.sequenceItems ?? [];
       return items.length >= 2 && items.every((i) => i.text.trim());
@@ -302,15 +343,6 @@ function TestDetails() {
     if (!activeQuestion) return;
     const list = (activeQuestion[key] as any[] | undefined) ?? [];
     updateActiveQuestion({ [key]: patch(list) } as Partial<TestQuestion>);
-  };
-  const updateItem = (key: ListKey, itemId: string, updates: object) =>
-    patchActive(key, (list) => list.map((i) => (i.id === itemId ? { ...i, ...updates } : i)));
-  const removeItem = (key: ListKey, itemId: string) =>
-    patchActive(key, (list) => list.filter((i) => i.id !== itemId));
-  const reorderItem = (type: 'option' | 'sequence', key: ListKey, targetId: string) => {
-    if (draggedAnswer?.type !== type) return;
-    patchActive(key, (list) => swapItemsById(list, draggedAnswer.id, targetId));
-    setDraggedAnswer(null);
   };
 
   const updatePreviewResponse = (
@@ -424,39 +456,45 @@ function TestDetails() {
     if (newType === 'text') {
       updates.expectedAnswer = activeQuestion.expectedAnswer ?? '';
     }
+    if (newType === 'parameterized' && !activeQuestion.parameterizedTask) {
+      updates.parameterizedTask = createDefaultParameterizedTask();
+    }
     updateActiveQuestion(updates);
-  };
-
-  //drag & drop
-  const handleAnswerDragStart = (event: React.DragEvent, type: 'option' | 'sequence', dragId: string) => {
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', dragId);
-    setDraggedAnswer({ type, id: dragId });
   };
 
   //варианты ответов
   const handleAddOption = () =>
     patchActive('options', (l) => [...l, { id: `o_${Date.now()}`, text: '', isCorrect: false }]);
-  const setSingleCorrect = (optionId: string) => {
-    if (!activeQuestion?.options) return;
+  const handleDeleteOption = (optionId: string) => {
+    if (!activeQuestion || activeQuestion.options.length <= 2) return;
     updateActiveQuestion({
-      options: activeQuestion.options.map((o) => ({ ...o, isCorrect: o.id === optionId })),
-    });
-  };
-  const toggleMultipleCorrect = (optionId: string) => {
-    if (!activeQuestion?.options) return;
-    updateActiveQuestion({
-      options: activeQuestion.options.map((o) => (o.id === optionId ? { ...o, isCorrect: !o.isCorrect } : o)),
+      options: activeQuestion.options.filter((option) => option.id !== optionId),
     });
   };
 
   //сопоставление
   const handleAddPair = () =>
     patchActive('pairs', (l) => [...l, { id: `p_${Date.now()}`, left: '', right: '' }]);
+  const handleDeletePair = (pairId: string) => {
+    if (!activeQuestion || (activeQuestion.pairs?.length ?? 0) <= 2) return;
+    updateActiveQuestion({
+      pairs: activeQuestion.pairs?.filter((pair) => pair.id !== pairId),
+    });
+  };
 
   //последовательность
   const handleAddSequenceItem = () =>
     patchActive('sequenceItems', (l) => [...l, { id: `s_${Date.now()}`, text: '' }]);
+  const handleDeleteSequenceItem = (itemId: string) => {
+    if (!activeQuestion || (activeQuestion.sequenceItems?.length ?? 0) <= 2) {
+      return;
+    }
+    updateActiveQuestion({
+      sequenceItems: activeQuestion.sequenceItems?.filter(
+        (item) => item.id !== itemId,
+      ),
+    });
+  };
 
   const persistQuestionBank = (entries: QuestionBankEntry[]) => {
     saveQuestionBank(entries);
@@ -954,6 +992,12 @@ function TestDetails() {
                         </div>
                       )}
 
+                      {activeQuestion.type === 'parameterized' && (
+                        <ParameterizedTaskMismatchAlert
+                          parameterizedTask={activeQuestion.parameterizedTask}
+                        />
+                      )}
+
                       <div>
                         <label className={labelClass}>Тип</label>
                         <select
@@ -967,190 +1011,126 @@ function TestDetails() {
                         </select>
                       </div>
 
-                      <div>
-                        <label className={labelClass}>Текст</label>
-                        <textarea
-                          value={activeQuestion.text}
-                          onChange={(e) => updateActiveQuestion({ text: e.target.value })}
-                          rows={3}
-                          className="min-h-16 w-full resize-y rounded-md border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent"
-                          placeholder="Введите текст вопроса..."
-                        />
-                      </div>
-
-                      {(activeQuestion.type === 'single' || activeQuestion.type === 'multiple') && (
+                      {activeQuestion.type !== 'parameterized' && (
                         <div>
-                          <div className="mb-2 flex items-center justify-between">
-                            <label className="block text-xs text-text-muted">Варианты</label>
-                            <button
-                              type="button"
-                              onClick={handleAddOption}
-                              className="rounded-md border border-dark-border px-2 py-1 text-xs font-medium text-text-muted hover:bg-dark-hover hover:text-text-main"
-                            >
-                              + вариант
-                            </button>
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            {activeQuestion.options?.map((opt) => (
-                              <div
-                                key={opt.id}
-                                className="flex min-h-10 items-center gap-2 rounded-md border border-dark-border bg-dark-bg px-2"
-                                onDragOver={(e) => e.preventDefault()}
-                                onDrop={() => reorderItem('option', 'options', opt.id)}
-                              >
-                                <button
-                                  type="button"
-                                  draggable
-                                  aria-label="Переместить вариант"
-                                  title="Перетащите, чтобы поменять порядок"
-                                  onDragStart={(e) => handleAnswerDragStart(e, 'option', opt.id)}
-                                  onDragEnd={() => setDraggedAnswer(null)}
-                                  className="cursor-grab px-1 text-xs text-text-muted active:cursor-grabbing"
-                                >
-                                  =
-                                </button>
-                                <input
-                                  type={activeQuestion.type === 'single' ? 'radio' : 'checkbox'}
-                                  name={`q_${activeQuestion.id}`}
-                                  checked={opt.isCorrect}
-                                  onChange={() =>
-                                    activeQuestion.type === 'single'
-                                      ? setSingleCorrect(opt.id)
-                                      : toggleMultipleCorrect(opt.id)
-                                  }
-                                  className="ml-1 h-4 w-4 shrink-0 cursor-pointer accent-accent"
-                                />
-                                <input
-                                  value={opt.text}
-                                  onChange={(e) => updateItem('options', opt.id, { text: e.target.value })}
-                                  placeholder="Текст варианта"
-                                  className="min-w-0 flex-1 bg-transparent px-1 py-2 text-xs text-text-main outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeItem('options', opt.id)}
-                                  aria-label="Удалить вариант"
-                                  className="p-1 text-lg leading-none text-text-muted hover:text-[#F85149]"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
+                          <label className={labelClass}>Текст</label>
+                          <textarea
+                            value={activeQuestion.text}
+                            onChange={(e) => updateActiveQuestion({ text: e.target.value })}
+                            rows={3}
+                            className="min-h-16 w-full resize-y rounded-md border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent"
+                            placeholder="Введите текст вопроса..."
+                          />
                         </div>
+                      )}
+
+                      {activeQuestion.type === 'parameterized' && (
+                        <ParameterizedTaskEditor
+                          text={activeQuestion.text}
+                          parameterizedTask={activeQuestion.parameterizedTask}
+                          onTextChange={(text) =>
+                            updateActiveQuestion({ text })
+                          }
+                          onChange={(parameterizedTask) =>
+                            updateActiveQuestion({ parameterizedTask })
+                          }
+                        />
+                      )}
+
+                      {activeQuestion.type === 'single' && (
+                        <SingleChoiceQuestionEditor
+                          questionId={activeQuestion.id}
+                          options={activeQuestion.options.map((option) => ({
+                            id: option.id,
+                            text: option.text,
+                            correct: option.isCorrect,
+                          }))}
+                          onChange={(options: ChoiceEditorOption[]) =>
+                            updateActiveQuestion({
+                              options: options.map((option) => ({
+                                id: option.id,
+                                text: option.text,
+                                isCorrect: option.correct,
+                              })),
+                            })
+                          }
+                          onAdd={handleAddOption}
+                          onRemove={handleDeleteOption}
+                        />
+                      )}
+
+                      {activeQuestion.type === 'multiple' && (
+                        <MultipleChoiceQuestionEditor
+                          questionId={activeQuestion.id}
+                          options={activeQuestion.options.map((option) => ({
+                            id: option.id,
+                            text: option.text,
+                            correct: option.isCorrect,
+                          }))}
+                          onChange={(options: ChoiceEditorOption[]) =>
+                            updateActiveQuestion({
+                              options: options.map((option) => ({
+                                id: option.id,
+                                text: option.text,
+                                isCorrect: option.correct,
+                              })),
+                            })
+                          }
+                          onAdd={handleAddOption}
+                          onRemove={handleDeleteOption}
+                        />
                       )}
 
                       {activeQuestion.type === 'text' && (
-                        <div>
-                          <label className={labelClass}>Ожидаемый ответ</label>
-                          <input
-                            type="text"
-                            value={activeQuestion.expectedAnswer ?? ''}
-                            onChange={(e) => updateActiveQuestion({ expectedAnswer: e.target.value })}
-                            placeholder="Введите правильный ответ для проверки"
-                            className={inputClass}
-                          />
-                          <p className="mt-2 text-[10px] text-text-muted">
-                            Ответ участника будет проверяться по указанному значению.
-                          </p>
-                        </div>
+                        <TextAnswerQuestionEditor
+                          value={activeQuestion.expectedAnswer ?? ''}
+                          onChange={(expectedAnswer) =>
+                            updateActiveQuestion({ expectedAnswer })
+                          }
+                        />
                       )}
 
                       {activeQuestion.type === 'matching' && (
-                        <div>
-                          <div className="mb-2 flex items-center justify-between">
-                            <label className="block text-xs text-text-muted">Пары</label>
-                            <button type="button" onClick={handleAddPair} className="text-xs font-medium text-accent">
-                              + пара
-                            </button>
-                          </div>
-                          <div className="flex flex-col gap-2">
-                            {activeQuestion.pairs?.map((pair) => (
-                              <div key={pair.id} className="flex items-center gap-2">
-                                <input
-                                  value={pair.left}
-                                  onChange={(e) => updateItem('pairs', pair.id, { left: e.target.value })}
-                                  placeholder="Левая часть"
-                                  className="min-w-0 flex-1 rounded-md border border-dark-border bg-dark-bg px-2.5 py-2 text-sm text-text-main outline-none focus:border-accent"
-                                />
-                                <span className="text-text-muted">⇄</span>
-                                <input
-                                  value={pair.right}
-                                  onChange={(e) => updateItem('pairs', pair.id, { right: e.target.value })}
-                                  placeholder="Правая часть"
-                                  className="min-w-0 flex-1 rounded-md border border-dark-border bg-dark-bg px-2.5 py-2 text-sm text-text-main outline-none focus:border-accent"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeItem('pairs', pair.id)}
-                                  className="text-text-muted hover:text-[#F85149]"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                          <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-main">
-                            <input
-                              type="checkbox"
-                              checked={activeQuestion.shuffleRight || false}
-                              onChange={(e) => updateActiveQuestion({ shuffleRight: e.target.checked })}
-                              className="h-4 w-4 accent-accent"
-                            />
-                            перемешать правую колонку
-                          </label>
-                        </div>
+                        <MatchingQuestionEditor
+                          pairs={(activeQuestion.pairs ?? []).map((pair) => ({
+                            id: pair.id,
+                            left: pair.left,
+                            right: pair.right,
+                          }))}
+                          shuffle={activeQuestion.shuffleRight ?? false}
+                          onChange={(pairs: MatchingEditorPair[]) =>
+                            updateActiveQuestion({
+                              pairs: pairs.map((pair) => ({
+                                id: pair.id,
+                                left: pair.left,
+                                right: pair.right,
+                              })),
+                            })
+                          }
+                          onAdd={handleAddPair}
+                          onRemove={handleDeletePair}
+                          onShuffleChange={(shuffleRight) =>
+                            updateActiveQuestion({ shuffleRight })
+                          }
+                        />
                       )}
 
                       {activeQuestion.type === 'sequence' && (
-                        <div>
-                          <div className="mb-2 flex items-center justify-between">
-                            <label className="block text-xs text-text-muted">Элементы</label>
-                            <button
-                              type="button"
-                              onClick={handleAddSequenceItem}
-                              className="text-xs font-medium text-accent"
-                            >
-                              + элемент
-                            </button>
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            {activeQuestion.sequenceItems?.map((item, idx) => (
-                              <div
-                                key={item.id}
-                                className="flex items-center gap-2 rounded-md border border-dark-border bg-dark-bg px-2 py-1"
-                                onDragOver={(e) => e.preventDefault()}
-                                onDrop={() => reorderItem('sequence', 'sequenceItems', item.id)}
-                              >
-                                <button
-                                  type="button"
-                                  draggable
-                                  aria-label="Переместить элемент"
-                                  title="Перетащите, чтобы поменять порядок"
-                                  onDragStart={(e) => handleAnswerDragStart(e, 'sequence', item.id)}
-                                  onDragEnd={() => setDraggedAnswer(null)}
-                                  className="cursor-grab px-1 text-xs text-text-muted active:cursor-grabbing"
-                                >
-                                  =
-                                </button>
-                                <span className="pl-1 text-xs text-text-muted">{idx + 1}</span>
-                                <input
-                                  value={item.text}
-                                  onChange={(e) => updateItem('sequenceItems', item.id, { text: e.target.value })}
-                                  placeholder="Текст элемента"
-                                  className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-text-main outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeItem('sequenceItems', item.id)}
-                                  className="p-1 text-text-muted hover:text-[#F85149]"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                        <SequenceQuestionEditor
+                          items={(activeQuestion.sequenceItems ?? []).map(
+                            (item) => ({ id: item.id, text: item.text }),
+                          )}
+                          onChange={(items: SequenceEditorItem[]) =>
+                            updateActiveQuestion({
+                              sequenceItems: items.map((item) => ({
+                                id: item.id,
+                                text: item.text,
+                              })),
+                            })
+                          }
+                          onAdd={handleAddSequenceItem}
+                          onRemove={handleDeleteSequenceItem}
+                        />
                       )}
 
                       <div className="mt-1 flex flex-wrap items-center gap-4 border-t border-dark-border pt-3">
@@ -1195,9 +1175,17 @@ function TestDetails() {
                             style={{ width: `${questions.length ? ((activeIndex + 1) / questions.length) * 100 : 0}%` }}
                           />
                         </div>
-                        <h3 className="mb-3 text-sm font-semibold text-text-main">
-                          {activeQuestion.text || 'Текст вопроса'}
-                        </h3>
+                        {activeQuestion.type === 'parameterized' ? (
+                          <ParameterizedTaskPreview
+                            key={`${activeQuestion.id}:${JSON.stringify(activeQuestion.parameterizedTask?.parameters ?? [])}`}
+                            text={activeQuestion.text}
+                            parameterizedTask={activeQuestion.parameterizedTask}
+                          />
+                        ) : (
+                          <h3 className="mb-3 text-sm font-semibold text-text-main">
+                            {activeQuestion.text || 'Текст вопроса'}
+                          </h3>
+                        )}
 
                         {(activeQuestion.type === 'single' || activeQuestion.type === 'multiple') && (
                           <div className="flex flex-col gap-1.5">

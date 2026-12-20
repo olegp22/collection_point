@@ -1,4 +1,6 @@
 
+import type { ParameterizedTask } from './questionBank';
+
 export interface TestOption {
   id: string;
   text: string;
@@ -19,9 +21,16 @@ export interface SequenceItem {
 export interface TestQuestion {
   id: number;
   text: string;
-  type: 'single' | 'multiple' | 'text' | 'matching' | 'sequence';
+  type:
+    | 'single'
+    | 'multiple'
+    | 'text'
+    | 'matching'
+    | 'sequence'
+    | 'parameterized';
   options: TestOption[];
   expectedAnswer?: string;
+  parameterizedTask?: ParameterizedTask;
   points: number;
   isRequired: boolean;
   pairs?: MatchPair[];
