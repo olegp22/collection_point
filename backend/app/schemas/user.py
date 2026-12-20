@@ -2,6 +2,8 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, SecretStr
 import uuid
 
+from app.models.enums import UserRole
+
 class UserCreate(BaseModel):
     name: Annotated[str, Field(pattern="^[A-Za-zА-Яа-яЁё]+$")]
     surname: Annotated[str, Field(pattern="^[A-Za-zА-Яа-яЁё]+$")]
@@ -27,9 +29,10 @@ class UserLog(BaseModel):
 class UserResponse(BaseModel):
     id: uuid.UUID
     email: EmailStr
+    role: UserRole
     name: str
     surname: str
-    patronymic: str
+    patronymic: str | None = None
     access_token: str
     token_type: str
 
@@ -40,9 +43,10 @@ class UserResponse(BaseModel):
 class UserToChange(BaseModel):
     id: uuid.UUID
     email: EmailStr
+    role: UserRole
     name: str
     surname: str
-    patronymic: str
+    patronymic: str | None = None
 
     class Config:
         from_attributes = True
@@ -51,11 +55,11 @@ class UserToChange(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
-
+    role: UserRole
 
 
 class UserUpdate(BaseModel):
     email: EmailStr
     name: str
     surname: str
-    patronymic: str
+    patronymic: str | None = None

@@ -12,6 +12,7 @@ from .attempts import (
     StudentOrderingAnswer, StudentParameterizedAnswer, StudentMatchingAnswer,
 )
 from .results import ResultTest
+from .testing_attempts import TestingAttempt
 
 __all__ = [
     "User", "Question", "AnswerOption", "MatchingItem", "MatchingPair",
@@ -19,5 +20,5 @@ __all__ = [
     "TestQuestion", "Testing", "TestingTest", "TestingTransition", "TestAssignment",
     "UserAnswer", "StudentTextAnswer", "StudentSelectedOption",
     "StudentOrderingAnswer", "StudentParameterizedAnswer",
-    "StudentMatchingAnswer", "ResultTest",
+    "StudentMatchingAnswer", "ResultTest", "TestingAttempt",
 ]

@@ -1,10 +1,44 @@
 from collections import defaultdict
 from decimal import Decimal
 from fastapi import HTTPException, status
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from app import models
 from app.models.enums import TestingStatus
 from app.schemas.testings import TestingTransitionCreate
+
+
+def get_test_max_scores(db: Session, test_ids: set[int]) -> dict[int, Decimal]:
+    """Возвращает максимальный балл (сумму max_score_question) для каждого test_id."""
+    if not test_ids:
+        return {}
+    rows = (
+        db.query(
+            models.TestQuestion.test_id,
+            func.coalesce(func.sum(models.TestQuestion.max_score_question), 0),
+        )
+        .filter(models.TestQuestion.test_id.in_(test_ids))
+        .group_by(models.TestQuestion.test_id)
+        .all()
+    )
+    scores = {tid: Decimal("0") for tid in test_ids}
+    for tid, total in rows:
+        scores[tid] = Decimal(total)
+    return scores
+
+
+def validate_passing_scores(steps, max_scores_by_test_id: dict[int, Decimal]):
+    for step in steps:
+        test_max = max_scores_by_test_id.get(step.test_id, Decimal("0"))
+        if Decimal(step.passing_score) > test_max:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"У теста {step.test_id} проходной балл ({step.passing_score}) "
+                    f"превышает максимальный балл теста ({test_max})"
+                ),
+            )
 
 
 def ensure_not_deleted(db_testing: models.Testing, detail: str):
@@ -53,6 +87,7 @@ def build_transition_schemas(transitions, step_index: dict[int, int]) -> list[Te
 def validate_transitions(
     num_steps: int,
     transitions: list[TestingTransitionCreate],
+    step_max_scores: list[Decimal] | None = None,
 ):
     by_source: dict[int, list[TestingTransitionCreate]] = defaultdict(list)
     adjacency: dict[int, set[int]] = defaultdict(set)
@@ -75,6 +110,25 @@ def validate_transitions(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"В переходе {tr.from_index} -> {tr.to_index} max_score должен быть больше min_score",
             )
+
+        if step_max_scores is not None:
+            test_max = step_max_scores[tr.from_index]
+            if tr.min_score > test_max:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"В переходе {tr.from_index} -> {tr.to_index} min_score ({tr.min_score}) "
+                        f"превышает максимальный балл теста ({test_max})"
+                    ),
+                )
+            if tr.max_score is not None and tr.max_score > test_max:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"В переходе {tr.from_index} -> {tr.to_index} max_score ({tr.max_score}) "
+                        f"превышает максимальный балл теста ({test_max})"
+                    ),
+                )
 
         by_source[tr.from_index].append(tr)
         adjacency[tr.from_index].add(tr.to_index)

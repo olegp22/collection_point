@@ -1,13 +1,16 @@
 from collections import defaultdict
+import secrets
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import models
-from app.models.enums import TestingStatus
+from app.models.enums import AssignmentSource, AssignmentStatus, TestingStatus
 from app.schemas.testings import TestingCreate, TestingUpdate
 from .validators import (
     build_transition_schemas,
     ensure_not_deleted,
+    get_test_max_scores,
+    validate_passing_scores,
     validate_single_entry,
     validate_transitions,
 )
@@ -49,7 +52,10 @@ def create_testing(db: Session, testing: TestingCreate):
             detail=f"Тесты с id {sorted(missing_ids)} не найдены",
         )
 
-    validate_transitions(len(testing.tests), testing.transitions)
+    max_scores = get_test_max_scores(db, test_ids)
+    validate_passing_scores(testing.tests, max_scores)
+    step_max_scores = [max_scores[item.test_id] for item in testing.tests]
+    validate_transitions(len(testing.tests), testing.transitions, step_max_scores)
 
     step_objs = [
         models.TestingTest(
@@ -226,8 +232,16 @@ def publish_testing(db: Session, testing_id: int):
             detail=f"Нельзя опубликовать тестирование: в тестах {empty_test_ids} нет вопросов",
         )
 
+    max_scores = get_test_max_scores(db, {step.test_id for step in steps})
+    validate_passing_scores(steps, max_scores)
+
     step_index = {step.id: idx for idx, step in enumerate(steps)}
-    validate_transitions(len(steps), build_transition_schemas(db_testing.transitions, step_index))
+    step_max_scores = [max_scores[step.test_id] for step in steps]
+    validate_transitions(
+        len(steps),
+        build_transition_schemas(db_testing.transitions, step_index),
+        step_max_scores,
+    )
 
     adjacency: dict[int, set[int]] = defaultdict(set)
     for tr in db_testing.transitions:
@@ -249,7 +263,87 @@ def publish_testing(db: Session, testing_id: int):
             detail=f"Нельзя опубликовать: шаги {unreachable} недостижимы из стартового теста",
         )
 
+    if not db_testing.invite_code:
+        db_testing.invite_code = _generate_unique_invite_code(db)
+
     db_testing.status = TestingStatus.published
     db.commit()
     db.refresh(db_testing)
     return db_testing
+
+
+def _generate_unique_invite_code(db: Session) -> str:
+    while True:
+        code = secrets.token_urlsafe(12)
+        exists = db.query(models.Testing.id).filter(models.Testing.invite_code == code).first()
+        if not exists:
+            return code
+
+
+def regenerate_invite_code(db: Session, testing_id: int):
+    db_testing = get_testing_by_id(db, testing_id)
+    ensure_not_deleted(db_testing, "Нельзя обновить ссылку у удалённого тестирования")
+
+    if db_testing.status == TestingStatus.draft:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Сначала опубликуйте тестирование, чтобы сформировать ссылку",
+        )
+
+    db_testing.invite_code = _generate_unique_invite_code(db)
+    db.commit()
+    db.refresh(db_testing)
+    return db_testing
+
+
+def join_testing_by_invite(db: Session, invite_code: str, user: models.User):
+    db_testing = (
+        db.query(models.Testing)
+        .filter(models.Testing.invite_code == invite_code)
+        .first()
+    )
+    if not db_testing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ссылка-приглашение недействительна",
+        )
+
+    if db_testing.status != TestingStatus.published:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Запись на это тестирование сейчас закрыта",
+        )
+
+    existing = (
+        db.query(models.TestAssignment)
+        .filter(
+            models.TestAssignment.testing_id == db_testing.id,
+            models.TestAssignment.user_id == user.id,
+        )
+        .first()
+    )
+    if existing:
+        return {
+            "assignment_id": existing.id,
+            "testing_id": db_testing.id,
+            "testing_name": db_testing.name,
+            "status": existing.status,
+            "already_joined": True,
+        }
+
+    assignment = models.TestAssignment(
+        testing_id=db_testing.id,
+        user_id=user.id,
+        source=AssignmentSource.manually,
+        status=AssignmentStatus.assigned,
+    )
+    db.add(assignment)
+    db.commit()
+    db.refresh(assignment)
+    return {
+        "assignment_id": assignment.id,
+        "testing_id": db_testing.id,
+        "testing_name": db_testing.name,
+        "status": assignment.status,
+        "already_joined": False,
+    }

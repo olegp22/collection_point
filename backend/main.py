@@ -7,13 +7,14 @@ from app.api.questions import questions_router
 from app.api.answers import answers_router
 from app.api.tests import tests_routers
 from app.api.testings import testings_router
+from app.api.participant import participant_router
 
 app = FastAPI()
 
 # Список адресов, с которых можно делать запросы (пока локально)
 origins = [
     "http://localhost:3000",
-    "http://localhost:5173",
+    "http://localhost:5174",
      "http://127.0.0.1:5500", # если использует Vite
 ]
 
@@ -31,3 +32,4 @@ app.include_router(questions_router)
 app.include_router(answers_router)
 app.include_router(tests_routers)
 app.include_router(testings_router)
+app.include_router(participant_router)
