@@ -21,6 +21,7 @@ import { CreateTest } from './pages/CreateTest';
 import { TestDetails } from './pages/TestDetails';
 import { Settings } from './pages/Settings';
 import { QuestionBank } from './pages/QuestionBank';
+import { JoinTesting } from './pages/JoinTesting';
 
 // Результаты организатора
 import { Results } from './pages/Results';
@@ -137,6 +138,11 @@ function App() {
       </Route>
 
       {/* Студенческая часть — без DashboardLayout */}
+
+      <Route
+        path="/join/:inviteCode"
+        element={<JoinTesting />}
+      />
 
       <Route
         path="/student"

@@ -7,6 +7,8 @@ export interface TestingSummary {
   name: string;
   description: string | null;
   status: TestingStatus;
+  invite_code?: string | null;
+  invite_url?: string | null;
 }
 
 export interface TestingTest {
@@ -116,6 +118,20 @@ export const updateTesting = (testingId: number, update: TestingUpdatePayload) =
 
 export const deleteTesting = (testingId: number) =>
   apiRequest<TestingSummary>(`/testings/${testingId}`, { method: 'DELETE' });
+
+export const regenerateInviteLink = (testingId: number) =>
+  apiRequest<TestingSummary>(`/testings/${testingId}/regenerate-link`, { method: 'POST' });
+
+export interface JoinTestingResult {
+  assignment_id: number;
+  testing_id: number;
+  testing_name: string;
+  status: string;
+  already_joined: boolean;
+}
+
+export const joinTestingByInvite = (inviteCode: string) =>
+  apiRequest<JoinTestingResult>(`/testings/join/${encodeURIComponent(inviteCode)}`, { method: 'POST' });
 
 export const publishTesting = (testingId: number) =>
   apiRequest<TestingSummary>(`/testings/${testingId}/publish`, { method: 'POST' });

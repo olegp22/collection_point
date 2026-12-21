@@ -1,161 +1,99 @@
-import { apiRequest } from './client';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
-export type TestingStatus = 'draft' | 'published' | 'archived' | 'deleted';
+import { ApiError, getAccessToken } from '../api/client';
+import { joinTestingByInvite, type JoinTestingResult } from '../api/testings';
 
-export interface TestingSummary {
-  id: number;
-  name: string;
-  description: string | null;
-  status: TestingStatus;
-  invite_code?: string | null;
-  invite_url?: string | null;
-}
+export const JoinTesting = () => {
+  const { inviteCode = '' } = useParams();
+  const navigate = useNavigate();
+  const isLoggedIn = Boolean(getAccessToken());
+  const nextPath = encodeURIComponent(`/join/${inviteCode}`);
 
-export interface TestingTest {
-  id: number;
-  test_id: number;
-  is_entry: boolean;
-  order_index: number;
-  time_limit_test: number;
-  passing_score: number;
-}
+  const [result, setResult] = useState<JoinTestingResult | null>(null);
+  const [error, setError] = useState('');
+  const [isJoining, setIsJoining] = useState(false);
 
-export interface TestingTransition {
-  id: number;
-  from_testing_test_id: number;
-  to_testing_test_id: number;
-  min_score: number;
-  max_score: number | null;
-}
+  useEffect(() => {
+    if (!isLoggedIn || !inviteCode) return;
+    let isMounted = true;
+    setIsJoining(true);
+    joinTestingByInvite(inviteCode)
+      .then((joined) => {
+        if (isMounted) setResult(joined);
+      })
+      .catch((requestError: unknown) => {
+        if (!isMounted) return;
+        setError(
+          requestError instanceof ApiError
+            ? requestError.message
+            : 'Не удалось записаться на тестирование. Проверьте соединение.',
+        );
+      })
+      .finally(() => {
+        if (isMounted) setIsJoining(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [inviteCode, isLoggedIn]);
 
-export interface TestingDetail extends TestingSummary {
-  tests: TestingTest[];
-  transitions: TestingTransition[];
-}
+  const card = 'w-full max-w-md rounded-xl border border-dark-border bg-dark-panel p-7 text-center';
 
-export interface TestingCreatePayload {
-  name: string;
-  description: string | null;
-  tests: {
-    test_id: number;
-    is_entry: boolean;
-    order_index: number;
-    time_limit_test: number;
-    passing_score: number;
-  }[];
-  transitions: {
-    from_index: number;
-    to_index: number;
-    min_score: number;
-    max_score: number | null;
-  }[];
-}
+  return (
+    <div className="flex h-screen flex-col items-center justify-center bg-dark-bg p-4 text-text-main">
+      <div className={card}>
+        <h1 className="mb-2 text-xl font-semibold">Тестирование testcore</h1>
 
-export interface TestingUpdatePayload {
-  name?: string;
-  description?: string | null;
-}
+        {!isLoggedIn && (
+          <>
+            <p className="mb-6 text-sm text-text-muted">
+              Чтобы пройти тестирование, войдите в аккаунт или зарегистрируйтесь.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Link
+                to={`/login?next=${nextPath}`}
+                className="rounded-md bg-accent py-2 text-sm font-semibold text-dark-bg hover:bg-[#388BFD]"
+              >
+                Войти
+              </Link>
+              <Link
+                to={`/registration?next=${nextPath}`}
+                className="rounded-md border border-dark-border py-2 text-sm hover:bg-dark-hover"
+              >
+                Зарегистрироваться
+              </Link>
+            </div>
+          </>
+        )}
 
-export interface TestingTransitionRange {
-  min_score: number;
-  max_score: number | null;
-}
+        {isLoggedIn && isJoining && (
+          <p className="text-sm text-text-muted">Записываем вас на тестирование...</p>
+        )}
 
-export interface TestingTestAddPayload {
-  test_id: number;
-  is_entry?: boolean;
-  order_index?: number;
-  time_limit_test?: number;
-  passing_score?: number;
-  incoming_transitions?: (TestingTransitionRange & { from_testing_test_id: number })[];
-  outgoing_transitions?: (TestingTransitionRange & { to_testing_test_id: number })[];
-}
+        {isLoggedIn && error && (
+          <p role="alert" className="rounded-md border border-[#5A2929] bg-[#3D2020] p-3 text-sm text-[#F85149]">
+            {error}
+          </p>
+        )}
 
-export interface TestingTestOrderPayload {
-  items: {
-    testing_test_id: number;
-    order_index: number;
-    is_entry: boolean;
-  }[];
-  transitions?: (TestingTransitionRange & {
-    from_testing_test_id: number;
-    to_testing_test_id: number;
-  })[];
-}
-
-export const getTestings = (options: {
-  search?: string;
-  statuses?: TestingStatus[];
-  signal?: AbortSignal;
-} = {}) => {
-  const params = new URLSearchParams();
-  if (options.search?.trim()) params.set('search', options.search.trim());
-  options.statuses?.forEach((status) => params.append('status', status));
-  const query = params.toString();
-  return apiRequest<TestingSummary[]>(
-    `/testings${query ? `?${query}` : ''}`,
-    { signal: options.signal },
+        {isLoggedIn && result && (
+          <>
+            <p className="mb-6 text-sm text-text-muted">
+              {result.already_joined
+                ? `Вы уже записаны на тестирование «${result.testing_name}».`
+                : `Вы записаны на тестирование «${result.testing_name}».`}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/student')}
+              className="w-full rounded-md bg-accent py-2 text-sm font-semibold text-dark-bg hover:bg-[#388BFD]"
+            >
+              Перейти к тестированию
+            </button>
+          </>
+        )}
+      </div>
+    </div>
   );
 };
-
-export const getTesting = (testingId: number) =>
-  apiRequest<TestingDetail>(`/testings/${testingId}`);
-
-export const createTesting = (testing: TestingCreatePayload) =>
-  apiRequest<TestingDetail>('/testings', {
-    method: 'POST',
-    body: JSON.stringify(testing),
-  });
-
-export const copyTesting = (testingId: number) =>
-  apiRequest<TestingDetail>(`/testings/${testingId}`, { method: 'POST' });
-
-export const updateTesting = (testingId: number, update: TestingUpdatePayload) =>
-  apiRequest<TestingSummary>(`/testings/${testingId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(update),
-  });
-
-export const deleteTesting = (testingId: number) =>
-  apiRequest<TestingSummary>(`/testings/${testingId}`, { method: 'DELETE' });
-
-export const regenerateInviteLink = (testingId: number) =>
-  apiRequest<TestingSummary>(`/testings/${testingId}/regenerate-link`, { method: 'POST' });
-
-export interface JoinTestingResult {
-  assignment_id: number;
-  testing_id: number;
-  testing_name: string;
-  status: string;
-  already_joined: boolean;
-}
-
-export const joinTestingByInvite = (inviteCode: string) =>
-  apiRequest<JoinTestingResult>(`/testings/join/${encodeURIComponent(inviteCode)}`, { method: 'POST' });
-
-export const publishTesting = (testingId: number) =>
-  apiRequest<TestingSummary>(`/testings/${testingId}/publish`, { method: 'POST' });
-
-export const archiveTesting = (testingId: number) =>
-  apiRequest<TestingSummary>(`/testings/${testingId}/archive`, { method: 'POST' });
-
-export const addTestToTesting = (testingId: number, test: TestingTestAddPayload) =>
-  apiRequest<TestingDetail>(`/testings/${testingId}/tests`, {
-    method: 'POST',
-    body: JSON.stringify(test),
-  });
-
-export const reorderTestingTests = (
-  testingId: number,
-  order: TestingTestOrderPayload,
-) =>
-  apiRequest<TestingDetail>(`/testings/${testingId}/tests/order`, {
-    method: 'PUT',
-    body: JSON.stringify(order),
-  });
-
-export const removeTestFromTesting = (testingId: number, testOrStepId: number) =>
-  apiRequest<{ detail: string }>(
-    `/testings/${testingId}/tests/${testOrStepId}`,
-    { method: 'DELETE' },
-  );
