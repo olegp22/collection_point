@@ -1,5 +1,7 @@
 
-const API_URL = import.meta.env.VITE_API_URL;
+import { getAccessToken } from './client';
+
+const API_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 
 export interface MyAssignmentItem {
   assignment_id: number;
@@ -27,7 +29,7 @@ export interface TestingAttemptResponse {
 }
 
 function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('access_token');
+  const token = getAccessToken();
 
   if (!token) {
     throw new Error('Необходимо авторизоваться.');

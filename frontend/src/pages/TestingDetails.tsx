@@ -9,6 +9,7 @@ import {
   deleteTesting,
   getTesting,
   publishTesting,
+  regenerateInviteLink,
   removeTestFromTesting,
   reorderTestingTests,
   updateTesting,
@@ -56,6 +57,8 @@ export const TestingDetails = () => {
   const [isCopying, setIsCopying] = useState(false);
   const [isManagingSteps, setIsManagingSteps] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [isRegeneratingInvite, setIsRegeneratingInvite] = useState(false);
+  const [isInviteCopied, setIsInviteCopied] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const [selectedTestId, setSelectedTestId] = useState<number | null>(null);
   const [transitionSourceId, setTransitionSourceId] = useState<number | null>(null);
@@ -163,6 +166,32 @@ export const TestingDetails = () => {
       );
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleRegenerateInvite = async () => {
+    setActionError('');
+    setActionMessage('');
+    setIsRegeneratingInvite(true);
+    try {
+      updateLoadedTesting(await regenerateInviteLink(testingId));
+      setActionMessage('Ссылка обновлена. Старая ссылка больше не работает.');
+    } catch (requestError) {
+      setActionError(
+        getErrorMessage(requestError, 'Не удалось обновить ссылку. Попробуйте ещё раз.'),
+      );
+    } finally {
+      setIsRegeneratingInvite(false);
+    }
+  };
+
+  const handleCopyInvite = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setIsInviteCopied(true);
+      window.setTimeout(() => setIsInviteCopied(false), 1500);
+    } catch {
+      setActionError('Не удалось скопировать. Выделите ссылку и скопируйте вручную.');
     }
   };
 
@@ -881,6 +910,48 @@ export const TestingDetails = () => {
               {actionMessage}
             </p>
           )}
+
+          <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
+            <h2 className="mb-3 text-sm font-semibold">Ссылка для студентов</h2>
+            {testing.invite_url ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-dark-border bg-input-bg px-3">
+                    <a
+                      href={testing.invite_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-sm text-accent hover:underline"
+                    >
+                      {testing.invite_url}
+                    </a>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyInvite(testing.invite_url ?? '')}
+                    className="h-9 rounded-lg border border-dark-border px-3 text-xs hover:bg-dark-hover"
+                  >
+                    {isInviteCopied ? 'Скопировано' : 'Копировать'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRegenerateInvite()}
+                    disabled={isDeleted || isBusy || isRegeneratingInvite}
+                    className="h-9 rounded-lg border border-dark-border px-3 text-xs hover:bg-dark-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isRegeneratingInvite ? 'Обновляем...' : 'Новая ссылка'}
+                  </button>
+                </div>
+                <p className="mt-3 text-xs text-text-muted">
+                  Откройте ссылку в другом браузере или режиме инкогнито, войдите под студентом и проверьте прохождение.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-text-muted">
+                Ссылка появится после публикации тестирования.
+              </p>
+            )}
+          </section>
 
           <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
             <h2 className="mb-3 text-sm font-semibold">Действия со статусом</h2>

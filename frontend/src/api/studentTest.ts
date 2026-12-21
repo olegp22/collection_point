@@ -1,8 +1,10 @@
 
-const API_URL = 'http://localhost:8000';
+import { getAccessToken } from './client';
+
+const API_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 
 const getToken = (): string => {
-  const token = localStorage.getItem('access_token');
+  const token = getAccessToken();
 
   if (!token) {
     throw new Error('Не найден токен авторизации. Войдите в аккаунт заново.');

@@ -200,7 +200,7 @@ export const Results = () => {
           </div>
 
           <span className="whitespace-nowrap text-xs text-text-muted">
-            Показано {filteredResults.length} из 312
+            Показано {filteredResults.length} из {mockResultsData.length}
           </span>
         </div>
 

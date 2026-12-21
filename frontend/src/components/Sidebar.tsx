@@ -10,12 +10,10 @@ const menuItems = [
   {
     title: 'Тестирования',
     path: '/testing',
-    count: '4',
   },
   {
     title: 'Тесты',
     path: '/tests',
-    count: '12',
   },
   {
     title: 'Результаты',
@@ -52,11 +50,6 @@ export const Sidebar = () => {
           >
             <span>{item.title}</span>
 
-            {item.count && (
-              <span className="text-xs text-text-muted">
-                {item.count}
-              </span>
-            )}
           </NavLink>
         ))}
       </nav>

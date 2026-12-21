@@ -1,3 +1,4 @@
+import uuid
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from app.models.users import User, Employes_code
@@ -37,7 +38,13 @@ def create_user(db: Session, user: UserCreate):
     db.refresh(db_user)
     return db_user
 
-def get_user_by_id(db: Session, user_id: int):
+def get_user_by_id(db: Session, user_id):
+    # id приходит из JWT строкой, а колонка UUID — приводим к uuid.UUID
+    if not isinstance(user_id, uuid.UUID):
+        try:
+            user_id = uuid.UUID(str(user_id))
+        except ValueError:
+            return None
     return db.query(User).filter(User.id == user_id).first()
 
 def update_user(db: Session, user_id: int, user_data: UserUpdate):

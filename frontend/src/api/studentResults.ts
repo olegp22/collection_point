@@ -1,5 +1,7 @@
 
-const API_URL = import.meta.env.VITE_API_URL;
+import { getAccessToken } from './client';
+
+const API_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 
 export interface ResultUser {
   id: string;
@@ -47,7 +49,7 @@ export interface StudentTestingResult {
 export const getStudentResult = async (
   attemptId: string,
 ): Promise<StudentTestingResult> => {
-  const token = localStorage.getItem('access_token');
+  const token = getAccessToken();
 
   if (!token) {
     throw new Error('Необходимо авторизоваться');

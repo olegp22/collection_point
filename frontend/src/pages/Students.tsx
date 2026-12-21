@@ -20,10 +20,10 @@ const STATUS_OPTIONS = [
 ];
 
 const STATS = [
-  { label: 'Всего', value: 312, sub: 'в 4 кампаниях', color: 'text-text-main' },
-  { label: 'Прошли', value: 248, sub: '79.5%', color: 'text-[#3FB950]' },
-  { label: 'Ждут доп.', value: 23, sub: 'назначен, не пройден', color: 'text-[#BC8CFF]' },
-  { label: 'Не прошли', value: 41, sub: 'всего', color: 'text-[#F85149]' },
+  { label: 'Всего', value: 0, sub: 'нет данных', color: 'text-text-main' },
+  { label: 'Прошли', value: 0, sub: 'нет данных', color: 'text-[#3FB950]' },
+  { label: 'Ждут доп.', value: 0, sub: 'нет данных', color: 'text-[#BC8CFF]' },
+  { label: 'Не прошли', value: 0, sub: 'нет данных', color: 'text-[#F85149]' },
 ];
 
 const mainStatus = (s: string) =>
@@ -236,7 +236,7 @@ export const Students = () => {
               {filteredStudents.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-sm text-text-muted">
-                    Студенты не найдены
+                    {mockStudentsData.length === 0 ? 'Пока нет студентов' : 'Студенты не найдены'}
                   </td>
                 </tr>
               )}

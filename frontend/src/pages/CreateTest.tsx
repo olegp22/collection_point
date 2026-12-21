@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ApiError } from '../api/client';
+import { QuestionCreateForm } from '../components/QuestionCreateForm';
 import {
   getAllQuestions,
+  type QuestionDetails,
   type QuestionSummary,
   type QuestionType,
 } from '../api/questions';
@@ -62,6 +64,7 @@ export const CreateTest = () => {
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [questionLoadError, setQuestionLoadError] = useState('');
   const [reloadQuestions, setReloadQuestions] = useState(0);
+  const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -101,6 +104,20 @@ export const CreateTest = () => {
       controller.abort();
     };
   }, [step, debouncedQuestionSearch, reloadQuestions]);
+
+  const handleQuestionCreated = (created: QuestionDetails) => {
+    const summary: QuestionSummary = { id: created.id, text: created.text, type: created.type };
+    setAvailableQuestions((current) => [summary, ...current.filter((item) => item.id !== summary.id)]);
+    setSelectedQuestions((current) =>
+      current.some((item) => item.id === summary.id)
+        ? current
+        : [
+            ...current,
+            { ...summary, is_required: true, mode: 'all_or_nothing', max_score: 1, penalty_per_error: 0 },
+          ],
+    );
+    setIsCreatingQuestion(false);
+  };
 
   const toggleQuestion = (question: QuestionSummary) => {
     setSelectedQuestions((current) => {
@@ -285,6 +302,24 @@ export const CreateTest = () => {
           {step === 2 && (
             <div className="grid gap-4 lg:grid-cols-2">
               <section className="rounded-lg border border-dark-border bg-dark-panel p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-xs text-text-muted">Создать новый вопрос</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatingQuestion((current) => !current)}
+                    className="text-xs text-accent hover:underline"
+                  >
+                    {isCreatingQuestion ? 'Скрыть форму' : '+ Новый вопрос'}
+                  </button>
+                </div>
+                {isCreatingQuestion && (
+                  <div className="mb-4">
+                    <QuestionCreateForm
+                      onCreated={handleQuestionCreated}
+                      onCancel={() => setIsCreatingQuestion(false)}
+                    />
+                  </div>
+                )}
                 <label className="mb-3 block text-xs text-text-muted" htmlFor="test-question-search">
                   Поиск по банку вопросов
                 </label>

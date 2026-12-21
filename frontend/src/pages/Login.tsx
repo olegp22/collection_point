@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { HelpCircle, Hexagon } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { login } from '../api/auth';
 
@@ -26,6 +26,10 @@ const LogoIcon = ({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) => {
 
 export const Login = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedNext = searchParams.get('next') ?? '';
+  // возвращаем на исходную страницу (например, /join/КОД), только внутри сайта
+  const nextPath = requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/';
   const [email, setEmail] = useState('ivan.petrov@company.ru');
   const [password, setPassword] = useState('password123');
   const [remember, setRemember] = useState(false);
@@ -44,7 +48,7 @@ export const Login = () => {
     setIsSubmitting(true);
     try {
       await login(email.trim(), password, remember);
-      navigate('/', { replace: true });
+      navigate(nextPath, { replace: true });
     } catch (error) {
       setMessage(
         error instanceof ApiError

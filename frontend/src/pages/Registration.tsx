@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { register } from '../api/auth';
 
@@ -27,6 +27,10 @@ const LogoIcon = ({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) => {
 
 export const Registration = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedNext = searchParams.get('next') ?? '';
+  // возвращаем на исходную страницу (например, /join/КОД), только внутри сайта
+  const nextPath = requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/';
   const [name, setName] = useState('');
   const [surname, setSurname] = useState('');
   const [patronymic, setPatronymic] = useState('');
@@ -67,7 +71,7 @@ export const Registration = () => {
         password,
         employee_code: employeeCode.trim() || null,
       });
-      navigate('/', { replace: true });
+      navigate(nextPath, { replace: true });
     } catch (registrationError) {
       setError(
         registrationError instanceof ApiError
@@ -80,7 +84,7 @@ export const Registration = () => {
   };
 
   return (
-    <div className="flex h-screen min-h-0 flex-col overflow-y-auto bg-dark-bg text-text-main">
+    <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-dark-bg text-text-main">
 
       {/*шапка*/}
       <header className="relative z-10 flex h-16 shrink-0 items-center justify-between border-b border-dark-border bg-dark-panel px-5 md:px-7">
@@ -109,8 +113,8 @@ export const Registration = () => {
       </header>
 
       {/*основная область*/}
-      <main className="flex min-h-0 flex-1 items-center justify-center px-4 py-6">
-        <section className="w-full max-w-105 rounded-xl border border-dark-border bg-dark-bg px-7 py-7 shadow-xl">
+      <main className="flex min-h-0 flex-1 overflow-y-auto px-4 py-6">
+        <section className="m-auto w-full max-w-105 rounded-xl border border-dark-border bg-dark-bg px-7 py-7 shadow-xl">
 
           {/*логотип и заголовок*/}
           <div className="mb-6 flex flex-col items-center text-center">
