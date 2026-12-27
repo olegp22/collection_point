@@ -219,7 +219,6 @@ export const createTestWithQuestions = async (
       const question = questions[index];
       const link = await addQuestionToTest(createdTest.id, {
         question: questionPayloads[index],
-        is_required: question.required,
         mode: 'all_or_nothing',
         max_score: question.points,
         penalty_per_error: 0,

@@ -1,37 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+
+import { ApiError } from '../api/client';
+import {
+  formatResultDate,
+  formatShortName,
+  getTestAnswers,
+  getTestingResultDetail,
+  type QuestionAnswerResult,
+  type TestAnswersDetail,
+  type TestingResultDetail,
+} from '../api/results';
+import { EmptyState } from '../components/EmptyState';
+
+type LoadedResult = {
+  attemptId: string;
+  result: TestingResultDetail;
+};
+
+type LoadedAnswers = {
+  testAttemptId: string;
+  answers: TestAnswersDetail;
+};
 
 type AnswerStatus = 'correct' | 'partial' | 'incorrect' | 'waiting';
 
-interface Question {
-  id: number;
-  title: string;
-  type: string;
-  points: number;
-  maxPoints: number;
-  status: AnswerStatus;
-  correctAnswer?: string;
-  studentAnswer: string;
-}
-
-const students = [
-  { id: '1', name: 'Петров А.', date: '12.05.2025 14:32', duration: '24:10', score: '85/100', result: 'Прошёл' },
-  { id: '2', name: 'Иванова М.', date: '12.05.2025 15:10', duration: '28:35', score: '55/100', result: 'Не прошёл' },
-  { id: '3', name: 'Сидоров К.', date: '12.05.2025 16:44', duration: '19:42', score: '92/100', result: 'Прошёл' },
-];
-
-const initialQuestions: Question[] = [
-  { id: 1, title: 'Один ответ', type: '5 б', points: 5, maxPoints: 5, status: 'correct', correctAnswer: 'Алгоритм поиска в отсортированном массиве', studentAnswer: 'Алгоритм поиска в отсортированном массиве' },
-  { id: 3, title: 'Несколько ответов', type: '8 б', points: 5, maxPoints: 8, status: 'partial', correctAnswer: 'Быстрая, Слиянием, Пирамидальная', studentAnswer: 'Быстрая, Слиянием, Пузырёк' },
-  { id: 20, title: 'Ручной ввод', type: '10 б', points: 0, maxPoints: 10, status: 'waiting', studentAnswer: 'Алгоритм находит кратчайшие пути от источника, используя приоритетную очередь...' },
-];
-
-const answerMap: AnswerStatus[] = [
-  'correct', 'correct', 'partial', 'correct', 'correct',
-  'correct', 'correct', 'correct', 'incorrect', 'correct',
-  'correct', 'correct', 'correct', 'correct', 'correct',
-  'correct', 'correct', 'correct', 'correct', 'partial',
-];
+const questionTypeLabels: Record<string, string> = {
+  single_choice: 'Один ответ',
+  multiple_choice: 'Несколько ответов',
+  text_input: 'Текстовый ответ',
+  matching: 'Соотнесение',
+  ordering: 'Последовательность',
+  parameterized_task: 'Параметризованная задача',
+};
 
 const statusStyles: Record<AnswerStatus, string> = {
   correct: 'border-[#238636] text-[#3FB950]',
@@ -40,206 +41,403 @@ const statusStyles: Record<AnswerStatus, string> = {
   waiting: 'border-[#D29922] text-[#D29922]',
 };
 
-const statusLabels: Record<AnswerStatus, string> = {
-  correct: '● верно',
-  partial: '● частично',
-  incorrect: '● неверно',
-  waiting: '● ждёт проверки',
-};
-
-//выносим повторяющиеся классы и объекты
-const topBtnClass = "rounded-md border border-dark-border px-3 py-1.5 text-xs text-text-main hover:bg-dark-hover transition-colors disabled:opacity-30";
-
 const answerBorderStyles: Record<AnswerStatus, string> = {
   correct: 'border-[#238636]/50',
   partial: 'border-[#8957E5]/50',
   incorrect: 'border-[#F85149]/50',
-  waiting: 'border-[#8957E5]/50',
+  waiting: 'border-[#D29922]/50',
 };
 
-export const ResultDetails = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
+const statusLabels: Record<AnswerStatus, string> = {
+  correct: '● верно',
+  partial: '◐ частично',
+  incorrect: '○ неверно',
+  waiting: '⌛ не проверено',
+};
 
-  const [questions, setQuestions] = useState(initialQuestions);
-  const [selectedQuestion, setSelectedQuestion] = useState(20);
-  const [selectedScore, setSelectedScore] = useState(0);
-  const [comment, setComment] = useState('');
+const buttonClass =
+  'rounded-md border border-dark-border px-3 py-1.5 text-xs text-text-main transition-colors hover:bg-dark-hover disabled:opacity-40';
 
-  const studentIndex = Math.max(0, students.findIndex((student) => student.id === id));
-  const student = students[studentIndex];
+const requestErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof ApiError || error instanceof Error ? error.message : fallback;
 
-  //оптимизация: считаем все статусы за один проход
-  const statusCounts = answerMap.reduce((acc, status) => {
-    acc[status] = (acc[status] || 0) + 1;
-    return acc;
-  }, {} as Record<AnswerStatus, number>);
+const getQuestionStatus = (question: QuestionAnswerResult): AnswerStatus => {
+  if (question.is_correct === true) return 'correct';
+  if (question.is_correct === false) {
+    return Number(question.score) > 0 ? 'partial' : 'incorrect';
+  }
+  return 'waiting';
+};
 
-  const waitingCount = questions.filter((q) => q.status === 'waiting').length;
+const formatAnswer = (question: QuestionAnswerResult): string[] => {
+  const answer = question.answer;
+  if (!answer) return ['Ответ не сохранён'];
 
-  const updateQuestion = (questionId: number) => {
-    setSelectedQuestion(questionId);
-    const question = questions.find((item) => item.id === questionId);
-    if (question) setSelectedScore(question.points);
-    setComment('');
-  };
-
-  const markAsChecked = () => {
-    setQuestions((previous) =>
-      previous.map((question) =>
-        question.id === selectedQuestion
-          ? { ...question, points: selectedScore, status: 'correct' as AnswerStatus }
-          : question
-      )
+  const parts: string[] = [];
+  if (answer.selected_options.length > 0) {
+    parts.push(...answer.selected_options.map((option) => option.value ?? 'Вариант без текста'));
+  }
+  if (answer.text?.trim()) parts.push(answer.text);
+  if (answer.ordering.length > 0) {
+    parts.push(
+      ...answer.ordering
+        .slice()
+        .sort((first, second) => (first.position ?? 0) - (second.position ?? 0))
+        .map(({ item, position }) => `${position ?? '—'}. ${item.value ?? 'Элемент без текста'}`),
     );
-  };
+  }
+  if (answer.matching.length > 0) {
+    parts.push(
+      ...answer.matching.map(
+        ({ left_item, right_item }) =>
+          `${left_item.value ?? '—'} → ${right_item.value ?? '—'}`,
+      ),
+    );
+  }
+  if (answer.numeric_answer !== null) {
+    parts.push(`Числовой ответ: ${answer.numeric_answer}`);
+  }
+  if (answer.generated_parameters && Object.keys(answer.generated_parameters).length > 0) {
+    parts.push(
+      `Параметры задания: ${Object.entries(answer.generated_parameters)
+        .map(([name, value]) => `${name} = ${value}`)
+        .join(', ')}`,
+    );
+  }
 
-  const changeStudent = (direction: number) => {
-    const nextIndex = studentIndex + direction;
-    if (nextIndex >= 0 && nextIndex < students.length) {
-      navigate(`/results/${students[nextIndex].id}`);
-    }
+  return parts.length > 0 ? parts : ['Ответ не предоставлен'];
+};
+
+const formatScore = (score: number | string | null, maxScore: number | string | null) =>
+  `${score ?? '—'} / ${maxScore ?? '—'}`;
+
+export const ResultDetails = () => {
+  const { id: attemptId } = useParams();
+  const navigate = useNavigate();
+  const [loadedResult, setLoadedResult] = useState<LoadedResult | null>(null);
+  const [resultError, setResultError] = useState<{ attemptId: string; message: string } | null>(null);
+  const [resultReloadKey, setResultReloadKey] = useState(0);
+  const [selectedTestAttemptId, setSelectedTestAttemptId] = useState('');
+  const [loadedAnswers, setLoadedAnswers] = useState<LoadedAnswers | null>(null);
+  const [answersError, setAnswersError] = useState<{ testAttemptId: string; message: string } | null>(null);
+  const [answersReloadKey, setAnswersReloadKey] = useState(0);
+  const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!attemptId) return;
+    let isMounted = true;
+
+    getTestingResultDetail(attemptId)
+      .then((response) => {
+        if (!isMounted) return;
+        setLoadedResult({ attemptId, result: response });
+        setSelectedTestAttemptId(response.test_results[0]?.attempt_id ?? '');
+        setResultError(null);
+      })
+      .catch((error: unknown) => {
+        if (!isMounted) return;
+        setResultError({
+          attemptId,
+          message: requestErrorMessage(error, 'Не удалось загрузить результат тестирования.'),
+        });
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [attemptId, resultReloadKey]);
+
+  const result = loadedResult && loadedResult.attemptId === attemptId
+    ? loadedResult.result
+    : null;
+  const selectedTest = result?.test_results.find(
+    (item) => item.attempt_id === selectedTestAttemptId,
+  );
+  const answers =
+    loadedAnswers?.testAttemptId === selectedTestAttemptId
+      ? loadedAnswers.answers
+      : null;
+  const currentResultError =
+    resultError && resultError.attemptId === attemptId ? resultError.message : '';
+  const currentAnswersError =
+    answersError && answersError.testAttemptId === selectedTestAttemptId
+      ? answersError.message
+      : '';
+
+  useEffect(() => {
+    if (!selectedTestAttemptId) return;
+    let isMounted = true;
+
+    getTestAnswers(selectedTestAttemptId)
+      .then((response) => {
+        if (!isMounted) return;
+        setLoadedAnswers({ testAttemptId: selectedTestAttemptId, answers: response });
+        setAnswersError(null);
+      })
+      .catch((error: unknown) => {
+        if (!isMounted) return;
+        setAnswersError({
+          testAttemptId: selectedTestAttemptId,
+          message: requestErrorMessage(error, 'Не удалось загрузить ответы участника.'),
+        });
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedTestAttemptId, answersReloadKey]);
+
+  const questionCounts = useMemo(() => {
+    const questions = answers?.questions ?? [];
+    return questions.reduce(
+      (counts, question) => {
+        counts[getQuestionStatus(question)] += 1;
+        return counts;
+      },
+      { correct: 0, partial: 0, incorrect: 0, waiting: 0 },
+    );
+  }, [answers]);
+
+  if (!attemptId) {
+    return (
+      <EmptyState
+        icon="⚠️"
+        title="Не указан идентификатор попытки"
+        description="Вернитесь к списку результатов и выберите попытку."
+        actions={<button type="button" onClick={() => navigate('/results')} className={buttonClass}>К результатам</button>}
+      />
+    );
+  }
+
+  if (!result && !currentResultError) {
+    return <EmptyState icon="⏳" title="Загружаем результат" description="Получаем данные попытки с сервера." />;
+  }
+
+  if (currentResultError) {
+    return (
+      <EmptyState
+        icon="⚠️"
+        title="Не удалось загрузить результат"
+        description={currentResultError}
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setResultError(null);
+              setResultReloadKey((key) => key + 1);
+            }}
+            className={buttonClass}
+          >
+            Повторить
+          </button>
+        }
+      />
+    );
+  }
+
+  if (!result) return null;
+
+  const fullName = [
+    result.user.surname,
+    result.user.name,
+    result.user.patronymic,
+  ].filter(Boolean).join(' ');
+  const overallStatus = result.status === 'completed' ? 'Прошёл' : 'В процессе';
+  const selectedStatus = selectedTest?.passed === null || selectedTest?.passed === undefined
+    ? 'Ожидает результата'
+    : selectedTest.passed
+      ? 'Прошёл'
+      : 'Не прошёл';
+
+  const selectQuestion = (questionId: number) => {
+    setSelectedQuestionId(questionId);
+    document.getElementById(`result-question-${questionId}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    });
   };
 
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-dark-bg">
-      <div className="min-h-full px-5 py-5">
-
-        {/*верхняя панель*/}
-        <div className="mb-4 flex items-start justify-between gap-4">
+      <div className="mx-auto min-h-full w-full max-w-400 px-5 py-5">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold text-text-main">{student.name}</h1>
+            <button
+              type="button"
+              onClick={() => navigate('/results')}
+              className="mb-3 text-xs text-text-muted hover:text-text-main"
+            >
+              ← К списку результатов
+            </button>
+            <h1 className="text-xl font-semibold text-text-main">{fullName || formatShortName(result.user)}</h1>
             <p className="mt-1 text-xs text-text-muted">
-              {student.date} · {student.duration} · {student.score} ·
-              <span className="ml-1 text-[#3FB950]">✓ {student.result}</span>
+              {result.testing_name}
+              {selectedTest
+                ? ` · ${formatResultDate(selectedTest.started_at)} · ${formatScore(selectedTest.total_score, selectedTest.max_score)} · ${selectedStatus}`
+                : ` · ${formatResultDate(result.started_at)} · ${overallStatus}`}
             </p>
           </div>
-
-          <div className="flex shrink-0 gap-2">
-            <button onClick={() => changeStudent(-1)} disabled={studentIndex === 0} className={topBtnClass}>← пред.</button>
-            <button onClick={() => changeStudent(1)} disabled={studentIndex === students.length - 1} className={topBtnClass}>след. →</button>
-            <button onClick={() => window.print()} className={topBtnClass.replace(' disabled:opacity-30', '')}>↓ PDF</button>
-          </div>
+          <button type="button" onClick={() => window.print()} className={buttonClass}>↓ PDF</button>
         </div>
 
-        {/*основная область*/}
-        <div className="grid grid-cols-[minmax(230px,23%)_1fr] gap-5">
-
-          {/*левая колонка*/}
-          <aside className="min-w-0">
-            <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Карта ответов</h2>
-
-            <div className="grid grid-cols-5 gap-1.5">
-              {answerMap.map((status, index) => (
-                <button
-                  key={index}
-                  onClick={() => {
-                    const question = questions.find((item) => item.id === index + 1);
-                    if (question) updateQuestion(question.id);
+        {result.test_results.length === 0 ? (
+          <EmptyState
+            icon="📝"
+            title="Попыток тестов пока нет"
+            description="Подробности появятся после начала прохождения тестов."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+            <aside className="min-w-0 space-y-4">
+              <section className="rounded-lg border border-dark-border bg-dark-panel p-4">
+                <label htmlFor="result-test-attempt" className="mb-2 block text-xs font-medium text-text-muted">
+                  Тест и попытка
+                </label>
+                <select
+                  id="result-test-attempt"
+                  value={selectedTestAttemptId}
+                  onChange={(event) => {
+                    setSelectedTestAttemptId(event.target.value);
+                    setSelectedQuestionId(null);
                   }}
-                  className={`flex h-10 items-center justify-center rounded-md border text-xs transition-colors hover:bg-dark-hover ${statusStyles[status]} ${selectedQuestion === index + 1 ? 'ring-1 ring-accent' : ''}`}
+                  className="h-9 w-full rounded-md border border-dark-border bg-input-bg px-2 text-xs text-text-main outline-none focus:border-accent"
                 >
-                  {index + 1}
-                </button>
-              ))}
-            </div>
+                  {result.test_results.map((test) => (
+                    <option key={test.attempt_id} value={test.attempt_id}>
+                      {test.test_title} · попытка {test.attempt_number}
+                    </option>
+                  ))}
+                </select>
+              </section>
 
-            {/*легенда*/}
-            <div className="mt-3 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-text-muted">
-              <span>● верно</span>
-              <span>◐ частично</span>
-              <span>○ неверно</span>
-              <span>⌛ ждёт</span>
-            </div>
-
-            {/*сводка*/}
-            <div className="mt-4 rounded-lg border border-dark-border bg-dark-panel p-4">
-              <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-text-muted">Сводка</h3>
-              <div className="space-y-2 text-xs text-text-main">
-                <p>Верно: <b>{statusCounts.correct || 0}/20</b></p>
-                <p>Частично: <b>{statusCounts.partial || 0}</b></p>
-                <p>Неверно: <b>{statusCounts.incorrect || 0}</b></p>
-                <p>Ждут: <b>{waitingCount}</b></p>
-              </div>
-            </div>
-          </aside>
-
-          {/*правая колонка*/}
-          <section className="min-w-0 space-y-3">
-            {questions.map((question) => (
-              <div
-                key={question.id}
-                onClick={() => updateQuestion(question.id)}
-                className={`rounded-lg border bg-dark-panel p-4 transition-colors ${selectedQuestion === question.id ? 'border-accent/60' : 'border-dark-border'}`}
-              >
-                {/*заголовок вопроса*/}
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-text-main">
-                    Q{question.id} · {question.title}
-                    <span className="ml-1 text-xs font-normal text-text-muted">{question.type}</span>
-                  </h3>
-                  <span className={`shrink-0 rounded px-2 py-1 text-[10px] bg-dark-hover ${statusStyles[question.status]}`}>
-                    {question.status === 'waiting' ? statusLabels.waiting : `${question.points}/${question.maxPoints}`}
-                  </span>
-                </div>
-
-                {/*ответы*/}
-                {question.correctAnswer && (
-                  <p className="mb-2 text-xs text-text-muted">Верно: {question.correctAnswer}</p>
-                )}
-
-                {question.status === 'waiting' && (
-                  <p className="mb-2 text-xs text-text-muted">Ответ студента:</p>
-                )}
-
-                {/*оптимизированный блок ответа (без вложенных тернарников)*/}
-                <div className={`rounded-md border bg-input-bg px-3 py-2.5 text-xs text-text-main ${answerBorderStyles[question.status]}`}>
-                  Ваш: {question.studentAnswer}
-                </div>
-
-                {/*ручная проверка*/}
-                {question.status === 'waiting' && (
-                  <div className="mt-3">
-                    <p className="mb-2 text-xs text-text-muted">Оценка:</p>
-                    <div className="mb-3 flex gap-2">
-                      {[0, 5, 8, 10].map((score) => (
-                        <button
-                          key={score}
-                          onClick={(event) => { event.stopPropagation(); setSelectedScore(score); }}
-                          className={`rounded-md border px-3 py-1 text-xs transition-colors ${selectedScore === score ? 'border-accent bg-dark-hover text-accent' : 'border-dark-border text-text-main hover:bg-dark-hover'}`}
-                        >
-                          {score}
-                        </button>
-                      ))}
-                    </div>
-
-                    <textarea
-                      value={comment}
-                      onChange={(event) => setComment(event.target.value)}
-                      onClick={(event) => event.stopPropagation()}
-                      placeholder="Комментарий..."
-                      rows={2}
-                      className="w-full resize-none rounded-md border border-dark-border bg-input-bg p-3 text-xs text-text-main outline-none placeholder:text-text-muted focus:border-accent"
-                    />
-
-                    <div className="mt-2 flex justify-end">
-                      <button
-                        onClick={(event) => { event.stopPropagation(); markAsChecked(); }}
-                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-dark-bg hover:brightness-110"
-                      >
-                        ✓ Проверено
-                      </button>
-                    </div>
+              {selectedTest && (
+                <section className="rounded-lg border border-dark-border bg-dark-panel p-4">
+                  <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">Результат теста</h2>
+                  <div className="space-y-2 text-xs text-text-main">
+                    <p>Баллы: <b>{formatScore(selectedTest.total_score, selectedTest.max_score)}</b></p>
+                    <p>Проходной балл: <b>{selectedTest.passing_score ?? '—'}</b></p>
+                    <p>Статус: <b>{selectedStatus}</b></p>
+                    <p>Начато: {formatResultDate(selectedTest.started_at)}</p>
+                    <p>Завершено: {formatResultDate(selectedTest.completed_at)}</p>
                   </div>
-                )}
+                </section>
+              )}
 
-                {question.id === 3 && (
-                  <p className="mt-2 text-[10px] text-text-muted">+1 +1 −1 = 5 б</p>
-                )}
-              </div>
-            ))}
-          </section>
-        </div>
+              {currentAnswersError ? (
+                <EmptyState
+                  icon="⚠️"
+                  title="Не удалось загрузить ответы"
+                  description={currentAnswersError}
+                  actions={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnswersError(null);
+                        setAnswersReloadKey((key) => key + 1);
+                      }}
+                      className={buttonClass}
+                    >
+                      Повторить
+                    </button>
+                  }
+                />
+              ) : !answers ? (
+                <EmptyState icon="⏳" title="Загружаем ответы" description="Получаем ответы участника." />
+              ) : answers.questions.length === 0 ? (
+                <EmptyState icon="📝" title="Вопросов нет" description="В этой попытке нет сохранённых вопросов." />
+              ) : (
+                <>
+                  <section className="rounded-lg border border-dark-border bg-dark-panel p-4">
+                    <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Карта ответов</h2>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {answers.questions.map((question, index) => {
+                        const status = getQuestionStatus(question);
+                        return (
+                          <button
+                            key={question.question_id}
+                            type="button"
+                            aria-label={`Вопрос ${index + 1}: ${statusLabels[status]}`}
+                            onClick={() => selectQuestion(question.question_id)}
+                            className={`flex h-9 items-center justify-center rounded-md border text-xs transition-colors hover:bg-dark-hover ${statusStyles[status]} ${selectedQuestionId === question.question_id ? 'ring-1 ring-accent' : ''}`}
+                          >
+                            {index + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-text-muted">
+                      <span>● верно</span>
+                      <span>◐ частично</span>
+                      <span>○ неверно</span>
+                      <span>⌛ не проверено</span>
+                    </div>
+                  </section>
+
+                  <section className="rounded-lg border border-dark-border bg-dark-panel p-4">
+                    <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-text-muted">Сводка</h2>
+                    <div className="space-y-2 text-xs text-text-main">
+                      <p>Верно: <b>{questionCounts.correct}/{answers.questions.length}</b></p>
+                      <p>Частично: <b>{questionCounts.partial}</b></p>
+                      <p>Неверно: <b>{questionCounts.incorrect}</b></p>
+                      <p>Не проверено: <b>{questionCounts.waiting}</b></p>
+                    </div>
+                  </section>
+                </>
+              )}
+            </aside>
+
+            <section className="min-w-0 space-y-3">
+              {answers?.questions.map((question, index) => {
+                const status = getQuestionStatus(question);
+                const studentAnswers = formatAnswer(question);
+                return (
+                  <article
+                    id={`result-question-${question.question_id}`}
+                    key={question.question_id}
+                    onClick={() => setSelectedQuestionId(question.question_id)}
+                    className={`rounded-lg border bg-dark-panel p-4 transition-colors ${selectedQuestionId === question.question_id ? 'border-accent/60' : 'border-dark-border'}`}
+                  >
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-text-main">
+                          Q{index + 1} · {question.text || 'Без текста'}
+                          <span className="ml-1 text-xs font-normal text-text-muted">
+                            {question.max_score ?? '—'} б
+                          </span>
+                        </h2>
+                        <p className="mt-1 text-xs text-text-muted">
+                          {questionTypeLabels[question.type] ?? question.type}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 rounded px-2 py-1 text-[10px] ${statusStyles[status]}`}>
+                        {question.score === null
+                          ? statusLabels[status]
+                          : `${question.score} / ${question.max_score ?? '—'}`}
+                      </span>
+                    </div>
+
+                    {question.correct_answers.length > 0 && (
+                      <p className="mb-2 whitespace-pre-wrap text-xs text-text-muted">
+                        Верно: {question.correct_answers.join('; ')}
+                      </p>
+                    )}
+
+                    <div className={`rounded-md border bg-input-bg px-3 py-2.5 text-xs text-text-main ${answerBorderStyles[status]}`}>
+                      <p className="mb-1 text-[10px] uppercase tracking-wide text-text-muted">Ваш ответ</p>
+                      <ul className="space-y-1">
+                        {studentAnswers.map((answer, answerIndex) => (
+                          <li key={`${question.question_id}-${answerIndex}`} className="whitespace-pre-wrap break-words">
+                            {answer}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          </div>
+        )}
       </div>
     </div>
   );

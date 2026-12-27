@@ -16,6 +16,7 @@ export interface ResultStep {
   test_id: number;
   test_title: string;
   order_index: number;
+  is_entry: boolean;
 }
 
 export interface TestingResultSummary {
@@ -29,6 +30,7 @@ export interface TestingResultSummary {
   completed_steps: number;
   started_at: string | null;
   finished_at: string | null;
+  test_results: TestResultSummary[];
 }
 
 export interface TestResultSummary {
@@ -40,15 +42,16 @@ export interface TestResultSummary {
   status: 'in_progress' | 'completed';
   total_score: number | string | null;
   max_score: number | string;
+  passing_score: number | string | null;
+  is_entry: boolean | null;
+  order_index: number | null;
   percent: number | string | null;
   passed: boolean | null;
   started_at: string | null;
   completed_at: string | null;
 }
 
-export interface TestingResultDetail extends TestingResultSummary {
-  test_results: TestResultSummary[];
-}
+export type TestingResultDetail = TestingResultSummary;
 
 export interface AnswerItem {
   id: number | null;
@@ -59,7 +62,7 @@ export interface QuestionAnswerResult {
   question_id: number;
   text: string | null;
   type: string;
-  is_required: boolean | null;
+  correct_answers: string[];
   score: number | string | null;
   is_correct: boolean | null;
   max_score: number | string | null;

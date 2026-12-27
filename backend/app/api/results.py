@@ -49,7 +49,7 @@ def test_answers_detail(
     current_user=Depends(get_results_staff),
     db: Session = Depends(get_db),
 ):
-    return get_test_answers(db, attemptId)
+    return get_test_answers(db, attemptId, include_correct_answers=True)
 
 
 @results_router.get("/my/results/testing-attempts", response_model=list[TestingResultSummary])

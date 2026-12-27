@@ -22,6 +22,25 @@ class ResultStep(BaseModel):
     test_id: int
     test_title: str
     order_index: int
+    is_entry: bool
+
+
+class TestResultSummary(BaseModel):
+    attempt_id: uuid.UUID
+    testing_test_id: int | None
+    test_id: int
+    test_title: str
+    attempt_number: int
+    status: Literal["in_progress", "completed"]
+    total_score: Decimal | None
+    max_score: Decimal
+    passing_score: Decimal | None
+    is_entry: bool | None
+    order_index: int | None
+    percent: Decimal | None
+    passed: bool | None
+    started_at: datetime | None
+    completed_at: datetime | None
 
 
 class TestingResultSummary(BaseModel):
@@ -35,25 +54,11 @@ class TestingResultSummary(BaseModel):
     completed_steps: int
     started_at: datetime | None
     finished_at: datetime | None
-
-
-class TestResultSummary(BaseModel):
-    attempt_id: uuid.UUID
-    testing_test_id: int | None
-    test_id: int
-    test_title: str
-    attempt_number: int
-    status: Literal["in_progress", "completed"]
-    total_score: Decimal | None
-    max_score: Decimal
-    percent: Decimal | None
-    passed: bool | None
-    started_at: datetime | None
-    completed_at: datetime | None
+    test_results: list[TestResultSummary] = Field(default_factory=list)
 
 
 class TestingResultDetail(TestingResultSummary):
-    test_results: list[TestResultSummary]
+    pass
 
 
 class AnswerItem(BaseModel):
@@ -84,6 +89,7 @@ class QuestionAnswerResult(BaseModel):
     question_id: int
     text: str | None
     type: QuestionType
+    correct_answers: list[str] = Field(default_factory=list)
     score: Decimal | None
     is_correct: bool | None
     max_score: Decimal | None

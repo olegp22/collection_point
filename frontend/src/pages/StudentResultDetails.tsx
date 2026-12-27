@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Check,
   Clock,
 } from 'lucide-react';
 
@@ -25,14 +24,13 @@ const statusLabels: Record<AnswerStatus, string> = {
   correct: 'Верно',
   partial: 'Частично',
   incorrect: 'Неверно',
-  waiting: 'Ждёт проверки',
+  waiting: 'Ожидает результата',
 };
 
 //выносим часто используемые классы
 const navBtnClass = "flex h-8 items-center gap-1 rounded-md border border-dark-border bg-dark-panel px-2.5 text-xs text-text-main transition-colors hover:bg-dark-hover disabled:opacity-40";
 
 const legendItems = ['● верно', '◐ частично', '○ неверно', '⌛ ждёт'];
-const scoreOptions = [0, 5, 8, 10];
 
 export const StudentResultDetails = () => {
   const { id } = useParams();
@@ -48,9 +46,6 @@ export const StudentResultDetails = () => {
   const previousResult = currentIndex > 0 ? mockStudentResultDetails[currentIndex - 1] : null;
   const nextResult = currentIndex >= 0 && currentIndex < mockStudentResultDetails.length - 1 ? mockStudentResultDetails[currentIndex + 1] : null;
 
-  const [scores, setScores] = useState<Record<number, number>>({ 20: 0 });
-  const [comments, setComments] = useState<Record<number, string>>({});
-  const [checkedQuestions, setCheckedQuestions] = useState<number[]>([]);
   const [selectedQuestion, setSelectedQuestion] = useState<number | null>(null);
 
   //оптимизация: считаем все статусы за один проход
@@ -62,18 +57,6 @@ export const StudentResultDetails = () => {
   }, [currentResult.answers]);
 
   const navigateToStudent = (id: number) => navigate(`/results/${id}`);
-
-  const updateScore = (questionId: number, score: number) => {
-    setScores((previous) => ({ ...previous, [questionId]: score }));
-  };
-
-  const toggleChecked = (questionId: number) => {
-    setCheckedQuestions((previous) =>
-      previous.includes(questionId) ? previous.filter((id) => id !== questionId) : [...previous, questionId]
-    );
-  };
-
-  const reviewedCount = checkedQuestions.length;
 
   const questions = useMemo(() => currentResult.questions, [currentResult.questions]);
 
@@ -171,9 +154,6 @@ export const StudentResultDetails = () => {
                   </p>
                 ))}
 
-                {reviewedCount > 0 && (
-                  <p className="mt-1 text-accent">Проверено вручную: {reviewedCount}</p>
-                )}
               </div>
             </section>
           </aside>
@@ -182,8 +162,6 @@ export const StudentResultDetails = () => {
           <section className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
             {questions.map((question) => {
               const isWaiting = question.status === 'waiting';
-              const currentScore = scores[question.id] ?? question.earnedPoints;
-              const isChecked = checkedQuestions.includes(question.id);
 
               return (
                 <article key={question.id} id={`question-${question.id}`} className="shrink-0 rounded-lg border border-dark-border bg-dark-panel p-3.5 md:p-4">
@@ -195,7 +173,7 @@ export const StudentResultDetails = () => {
                     </div>
 
                     <span className={`rounded-md px-2 py-1 text-[10px] font-medium ${answerStyles[question.status]}`}>
-                      {isWaiting ? `● ${statusLabels.waiting.toLowerCase()}` : `${currentScore}/${question.points}`}
+                      {isWaiting ? `● ${statusLabels.waiting.toLowerCase()}` : `${question.earnedPoints}/${question.points}`}
                     </span>
                   </div>
 
@@ -207,54 +185,6 @@ export const StudentResultDetails = () => {
                   <div className="rounded-md border border-[#49356D] bg-input-bg px-3 py-2.5 text-xs leading-5 text-text-main">
                     {question.studentAnswer}
                   </div>
-
-                  {/*ручная проверка*/}
-                  {isWaiting && (
-                    <div className="mt-3 flex flex-col gap-3">
-                      <div>
-                        <p className="mb-2 text-xs text-text-muted">Оценка:</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {scoreOptions.map((score) => (
-                            <button
-                              key={score}
-                              type="button"
-                              onClick={() => updateScore(question.id, score)}
-                              className={`flex h-7 min-w-7 items-center justify-center rounded-md border px-2 text-xs transition-colors ${
-                                currentScore === score
-                                  ? 'border-accent bg-[#172B42] text-accent'
-                                  : 'border-dark-border text-text-main hover:border-accent'
-                              }`}
-                            >
-                              {score}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <textarea
-                        value={comments[question.id] ?? ''}
-                        onChange={(event) => setComments((prev) => ({ ...prev, [question.id]: event.target.value }))}
-                        placeholder="Комментарий..."
-                        rows={3}
-                        className="w-full resize-y rounded-md border border-dark-border bg-input-bg px-3 py-2.5 text-xs text-text-main outline-none placeholder:text-text-muted focus:border-accent"
-                      />
-
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => toggleChecked(question.id)}
-                          className={`flex h-8 items-center gap-1 rounded-md px-3 text-xs font-semibold transition-colors ${
-                            isChecked
-                              ? 'border border-[#245B3A] bg-[#10251B] text-[#3FB950]'
-                              : 'bg-accent text-dark-bg hover:bg-[#388BFD]'
-                          }`}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          {isChecked ? 'Проверено' : 'Проверить'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
 
                   {/*комментарий к вопросу*/}
                   {question.comment && !isWaiting && (

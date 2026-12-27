@@ -20,6 +20,7 @@ def _step_response(step):
     return ResultStep(
         id=step.id, test_id=step.test_id,
         test_title=step.test.title, order_index=step.order_index,
+        is_entry=step.is_entry,
     )
 
 
@@ -43,6 +44,7 @@ def _summary(attempt):
         }),
         started_at=attempt.started_at,
         finished_at=attempt.finished_at,
+        test_results=[_test_summary(result) for result in results],
     )
 
 
@@ -83,6 +85,7 @@ def get_testing_results(
 
 
 def _test_summary(result):
+    step = result.testing_step
     return TestResultSummary(
         attempt_id=result.id,
         testing_test_id=result.testing_test_id,
@@ -92,6 +95,9 @@ def _test_summary(result):
         status="completed" if result.completed_at is not None else "in_progress",
         total_score=result.total_score,
         max_score=result.max_score,
+        passing_score=step.passing_score if step else None,
+        is_entry=step.is_entry if step else None,
+        order_index=step.order_index if step else None,
         percent=result.percent,
         passed=result.passed,
         started_at=result.started_at,
@@ -106,14 +112,7 @@ def get_testing_result(db: Session, attempt_id: uuid.UUID, owner_id: uuid.UUID |
     attempt = query.first()
     if attempt is None:
         raise HTTPException(status_code=404, detail="Попытка тестирования не найдена")
-    results = sorted(
-        attempt.test_results,
-        key=lambda result: (result.started_at or datetime.min, str(result.id)),
-    )
-    return TestingResultDetail(
-        **_summary(attempt).model_dump(),
-        test_results=[_test_summary(result) for result in results],
-    )
+    return TestingResultDetail(**_summary(attempt).model_dump())
 
 
 def _answer_response(answer, items):
@@ -162,7 +161,34 @@ def _grading_description(question_type, mode):
     return f"{errors} Полный балл при отсутствии ошибок; иначе 0."
 
 
-def get_test_answers(db: Session, attempt_id: uuid.UUID, owner_id: uuid.UUID | None = None):
+def _correct_answers(question):
+    if question.type in {"single_choice", "multiple_choice", "text_input"}:
+        return [option.value for option in question.answer_options if option.is_correct]
+
+    if question.type == "matching":
+        return [
+            f"{item.value} → {pair.right_item.value}"
+            for item in question.matching_items
+            if item.side == "left"
+            for pair in item.left_pairs
+        ]
+
+    if question.type == "ordering":
+        return [
+            f"{item.correct_position}. {item.value}"
+            for item in sorted(question.ordering_items, key=lambda item: item.correct_position)
+        ]
+
+    if question.type == "parameterized_task" and question.parameterized_task:
+        return [f"Формула: {question.parameterized_task.answer_formula}"]
+
+    return []
+
+
+def get_test_answers(
+    db: Session, attempt_id: uuid.UUID, owner_id: uuid.UUID | None = None,
+    include_correct_answers: bool = False,
+):
     query = db.query(models.ResultTest).filter(models.ResultTest.id == attempt_id)
     if owner_id is not None:
         query = query.filter(models.ResultTest.user_id == owner_id)
@@ -182,6 +208,7 @@ def get_test_answers(db: Session, attempt_id: uuid.UUID, owner_id: uuid.UUID | N
         graded = result.completed_at is not None and answer is not None
         details.append(QuestionAnswerResult(
             question_id=question_id, text=question.text, type=question.type,
+            correct_answers=_correct_answers(question) if include_correct_answers else [],
             score=answer.score if graded else None,
             is_correct=answer.is_correct if graded else None,
             max_score=link.max_score_question if link else None,
