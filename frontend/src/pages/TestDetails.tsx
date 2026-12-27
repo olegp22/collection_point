@@ -15,8 +15,8 @@ import {
   updateTestQuestion,
 } from '../api/tests';
 
-type Tab = 'Основное' | 'Вопросы';
-const tabs: Tab[] = ['Основное', 'Вопросы'];
+type Tab = 'Основное' | 'Вопросы' | 'Публикация';
+const tabs: Tab[] = ['Основное', 'Вопросы', 'Публикация'];
 
 const inputClass =
   'h-[34px] w-full rounded-md border border-dark-border bg-input-bg px-3 text-sm text-text-main outline-none focus:border-accent';
@@ -1160,6 +1160,39 @@ function TestDetails() {
                   </aside>
                 )}
               </div>
+            </div>
+          )}
+
+          {/*публикация*/}
+          {activeTab === 'Публикация' && (
+            <div className="flex flex-col gap-3">
+              <section className="min-w-0 rounded-lg border border-dark-border bg-dark-panel p-3.5">
+                <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-text-muted">Статус</h2>
+                <p className="text-xs text-text-muted">
+                  Статус публикации задаётся у кампании: тест используется в тестировании и публикуется вместе с ним.
+                </p>
+              </section>
+
+              <section className="min-w-0 rounded-lg border border-dark-border bg-dark-panel p-3.5">
+                <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-text-muted">
+                  Проверка перед публикацией
+                </h2>
+
+                <div className="flex flex-col gap-2 text-xs">
+                  {([
+                    [title.trim().length > 0, 'Название задано'],
+                    [questions.length > 0, `${questions.length} ${questions.length === 1 ? 'вопрос добавлен' : 'вопросов добавлено'}`],
+                    [questions.every((question) => question.text.trim().length > 0), 'у всех вопросов заполнен текст'],
+                    [questions.every((question) => question.points > 0), 'у всех вопросов заданы баллы'],
+                  ] as const).map(([ok, text]) => (
+                    <div key={text} className={ok ? 'text-[#9DA7B3]' : 'text-[#F85149]'}>
+                      {ok ? '✓' : '✕'} {text}
+                    </div>
+                  ))}
+
+                  <div className="text-text-muted">Σ баллов за тест: {totalPoints}</div>
+                </div>
+              </section>
             </div>
           )}
 

@@ -19,6 +19,9 @@ import {
 } from '../api/testings';
 import { getTests, type TestSummary } from '../api/tests';
 
+type Tab = 'Основное' | 'Состав' | 'Проверка' | 'Публикация' | 'Результаты';
+const tabs: Tab[] = ['Основное', 'Состав', 'Проверка', 'Публикация', 'Результаты'];
+
 type LoadResult =
   | { id: number; testing: TestingDetail; testLibrary: TestSummary[]; error?: never }
   | { id: number; testing?: never; error: string };
@@ -59,6 +62,7 @@ export const TestingDetails = () => {
   const [actionError, setActionError] = useState('');
   const [isRegeneratingInvite, setIsRegeneratingInvite] = useState(false);
   const [isInviteCopied, setIsInviteCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<Tab>('Основное');
   const [actionMessage, setActionMessage] = useState('');
   const [selectedTestId, setSelectedTestId] = useState<number | null>(null);
   const [transitionSourceId, setTransitionSourceId] = useState<number | null>(null);
@@ -561,26 +565,53 @@ export const TestingDetails = () => {
   }
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto bg-dark-bg p-5 text-text-main md:p-8">
-      <div className="mx-auto max-w-4xl">
-        <button
-          type="button"
-          onClick={() => navigate('/testing')}
-          className="mb-5 text-sm text-text-muted hover:text-text-main"
-        >
-          ← К тестированиям
-        </button>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-dark-bg text-text-main">
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      {/*заголовок*/}
+      <div className="shrink-0 px-5 pb-2 pt-2 md:px-7">
+        <div className="mb-3 flex items-center gap-2 overflow-hidden text-sm">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="shrink-0 text-[#6E7681] hover:text-text-main"
+          >
+            testcore
+          </button>
+
+          <span className="text-[#484F58]">›</span>
+
+          <button
+            type="button"
+            onClick={() => navigate('/testing')}
+            className="shrink-0 text-[#6E7681] hover:text-text-main"
+          >
+            Тестирования
+          </button>
+
+          <span className="text-[#484F58]">›</span>
+
+          <span className="truncate text-[#C9D1D9]">{testing.name}</span>
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center gap-3">
-              <h1 className="break-words text-2xl font-semibold">{testing.name}</h1>
-              <span className={`rounded-md px-2.5 py-1 text-xs font-medium ${statusClasses[testing.status]}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-semibold tracking-tight text-text-main md:text-2xl">{testing.name}</h1>
+              <span
+                className={`inline-flex items-center gap-2 rounded-md px-2.5 py-1 text-xs font-medium ${
+                  testing.status === 'published' ? 'bg-[#0D2818] text-[#3FB950]' : statusClasses[testing.status]
+                }`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${testing.status === 'published' ? 'bg-[#3FB950]' : 'bg-current'}`} />
                 {statusLabels[testing.status]}
               </span>
             </div>
-            <p className="text-sm text-text-muted">Тестирование #{testing.id}</p>
+
+            <p className="mt-1.5 text-xs text-text-muted">
+              Тестирование #{testing.id} · шагов в кампании: {steps.length}
+            </p>
           </div>
+
           <div className="flex gap-2">
             <button
               type="button"
@@ -600,8 +631,44 @@ export const TestingDetails = () => {
             </button>
           </div>
         </div>
+      </div>
 
-        <div className="flex flex-col gap-5">
+      {/*вкладки*/}
+      <div className="flex h-10.5 shrink-0 items-center gap-6 overflow-x-auto border-b border-dark-border px-5 md:px-7">
+        {tabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            className={`relative h-full shrink-0 text-sm transition-colors ${
+              activeTab === tab ? 'font-medium text-text-main' : 'text-text-muted hover:text-text-main'
+            }`}
+          >
+            {tab}
+            {activeTab === tab && (
+              <span className="absolute bottom-0 left-0 h-0.75 w-full rounded-t-full bg-accent" />
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/*содержимое*/}
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-3 pt-3 md:px-7 md:pt-4">
+        <div className="mx-auto flex w-full max-w-375 flex-col gap-3">
+
+          {actionError && (
+            <p role="alert" className="rounded-lg border border-[#F85149]/40 bg-[#3D2020] p-3 text-sm text-[#FF7B72]">
+              {actionError}
+            </p>
+          )}
+          {actionMessage && (
+            <p role="status" className="rounded-lg border border-[#3FB950]/30 bg-[#12271F] p-3 text-sm text-[#3FB950]">
+              {actionMessage}
+            </p>
+          )}
+
+          {activeTab === 'Основное' && (
+            <div className="flex flex-col gap-3">
           <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
             <h2 className="mb-4 text-sm font-semibold">Основная информация</h2>
             <div className="mb-4">
@@ -653,6 +720,11 @@ export const TestingDetails = () => {
             </button>
           </section>
 
+            </div>
+          )}
+
+          {activeTab === 'Состав' && (
+            <div className="flex flex-col gap-3">
           <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
             <h2 className="mb-3 text-sm font-semibold">Состав и переходы</h2>
             {steps.length > 0 ? (
@@ -900,17 +972,92 @@ export const TestingDetails = () => {
             </fieldset>
           </section>
 
-          {actionError && (
-            <p role="alert" className="rounded-lg border border-[#F85149]/40 bg-[#3D2020] p-3 text-sm text-[#FF7B72]">
-              {actionError}
-            </p>
-          )}
-          {actionMessage && (
-            <p role="status" className="rounded-lg border border-[#3FB950]/30 bg-[#12271F] p-3 text-sm text-[#3FB950]">
-              {actionMessage}
-            </p>
+            </div>
           )}
 
+          {activeTab === 'Проверка' && (
+            <div className="flex flex-col gap-3">
+              <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
+                <h2 className="mb-3 text-sm font-semibold">Проверка перед публикацией</h2>
+
+                <ul className="flex flex-col gap-2">
+                  {[
+                    { label: 'Название кампании заполнено', done: name.trim().length > 0 },
+                    { label: 'В составе есть хотя бы один тест', done: steps.length > 0 },
+                    { label: 'Назначен стартовый тест', done: steps.some((step) => step.is_entry) },
+                    {
+                      label: 'Переходы настроены для всех шагов, кроме последнего',
+                      done: steps.length <= 1 || steps.slice(0, -1).every((step) =>
+                        testing.transitions.some((transition) => transition.from_testing_test_id === step.id),
+                      ),
+                    },
+                    { label: 'Ссылка для студентов сгенерирована', done: Boolean(testing.invite_url) },
+                  ].map((check) => (
+                    <li key={check.label} className="flex items-center gap-2 text-sm">
+                      <span className={check.done ? 'text-[#3FB950]' : 'text-[#D29922]'}>
+                        {check.done ? '✓' : '!'}
+                      </span>
+                      <span className={check.done ? 'text-text-main' : 'text-text-muted'}>
+                        {check.label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="mt-4 text-xs text-text-muted">
+                  Порог прохождения и лимит времени задаются для каждого шага на вкладке «Состав».
+                </p>
+              </section>
+
+              <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
+                <h2 className="mb-3 text-sm font-semibold">Пороги по шагам</h2>
+                {steps.length === 0 ? (
+                  <p className="text-sm text-text-muted">В кампании пока нет шагов.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2 text-sm">
+                    {steps.map((step) => (
+                      <li key={step.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dark-border bg-input-bg px-3 py-2">
+                        <span className="text-text-main">
+                          Шаг {step.order_index} · {testLibrary.find((test) => test.id === step.test_id)?.title ?? `тест #${step.test_id}`}
+                        </span>
+                        <span className="text-xs text-text-muted">
+                          порог {step.passing_score} б · лимит {step.time_limit_test || 'без лимита'} мин
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'Результаты' && (
+            <div className="flex flex-col gap-3">
+              <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
+                <h2 className="mb-3 text-sm font-semibold">Результаты тестирования</h2>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {[
+                    { label: 'Шагов в кампании', value: String(steps.length) },
+                    { label: 'Статус', value: statusLabels[testing.status] },
+                    { label: 'Прошли', value: 'нет данных от API' },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-md border border-dark-border bg-dark-bg p-3">
+                      <p className="text-xs text-text-muted">{item.label}</p>
+                      <p className="mt-1 text-sm font-medium">{item.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="mt-4 text-xs text-text-muted">
+                  Список прохождений кампании появится, когда backend отдаст ручку результатов по тестированию.
+                </p>
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'Публикация' && (
+            <div className="flex flex-col gap-3">
           <section className="rounded-lg border border-dark-border bg-dark-panel p-5">
             <h2 className="mb-3 text-sm font-semibold">Ссылка для студентов</h2>
             {testing.invite_url ? (
@@ -977,6 +1124,8 @@ export const TestingDetails = () => {
               Публикация проверяет, что в тестах есть вопросы и переходы настроены корректно.
             </p>
           </section>
+            </div>
+          )}
         </div>
       </div>
     </div>

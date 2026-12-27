@@ -20,7 +20,7 @@ import { TestingDetails } from './pages/TestingDetails';
 import { CreateTest } from './pages/CreateTest';
 import { TestDetails } from './pages/TestDetails';
 import { Settings } from './pages/Settings';
-import { QuestionBank } from './pages/QuestionBank';
+import { QuestionBankPage } from './pages/QuestionBankPage';
 import { JoinTesting } from './pages/JoinTesting';
 
 // Результаты организатора
@@ -101,7 +101,7 @@ function App() {
 
         <Route
           path="/questions"
-          element={<QuestionBank />}
+          element={<QuestionBankPage />}
         />
 
         {/* Результаты */}

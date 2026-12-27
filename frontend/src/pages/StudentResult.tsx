@@ -25,7 +25,8 @@ export interface StudentResultData {
   maxScore: number;
   passingScore: number;
   percent: number;
-  passed: boolean;
+  //приходит не из всех сценариев — иначе считаем по баллам
+  passed?: boolean;
   additionalTest?: AdditionalTestInfo | null;
 }
 
@@ -196,8 +197,11 @@ export const StudentResult = () => {
           ? MOCK_FAILED
           : null;
 
+  const hasStateResult = Boolean(state?.result);
+
   useEffect(() => {
-    if (!attemptId || previewData) return;
+    //если результат передан со страницы теста, запрос к API не нужен
+    if (!attemptId || previewData || hasStateResult) return;
 
     let cancelled = false;
 
@@ -231,7 +235,7 @@ export const StudentResult = () => {
     return () => {
       cancelled = true;
     };
-  }, [attemptId, previewData]);
+  }, [attemptId, previewData, hasStateResult]);
 
   // Последняя завершённая попытка теста
   const completedResults =
@@ -264,7 +268,9 @@ export const StudentResult = () => {
           }
         : null;
 
-  const isPassed = data?.passed ?? false;
+  const isPassed = data
+    ? (data.passed ?? data.score >= data.passingScore)
+    : false;
   const hasAdditional = Boolean(data?.additionalTest);
 
   let title = 'Прошёл';
