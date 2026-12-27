@@ -15,7 +15,6 @@ class PreviewQuestionItem(BaseModel):
     question_id: int
     text: str | None
     type: QuestionType
-    is_required: bool
     mode: GradingMode
     max_score: Decimal
     penalty_per_error: Decimal

@@ -49,7 +49,6 @@ def _build_preview_question(link: models.TestQuestion) -> PreviewQuestionItem:
         question_id=q.id,
         text=q.text,
         type=q.type,
-        is_required=link.is_required,
         mode=link.mode,
         max_score=link.max_score_question,
         penalty_per_error=link.penalty_per_error,

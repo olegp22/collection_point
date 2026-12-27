@@ -182,7 +182,6 @@ def get_test_answers(db: Session, attempt_id: uuid.UUID, owner_id: uuid.UUID | N
         graded = result.completed_at is not None and answer is not None
         details.append(QuestionAnswerResult(
             question_id=question_id, text=question.text, type=question.type,
-            is_required=link.is_required if link else None,
             score=answer.score if graded else None,
             is_correct=answer.is_correct if graded else None,
             max_score=link.max_score_question if link else None,

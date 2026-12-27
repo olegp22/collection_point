@@ -41,7 +41,6 @@ def create_test(db: Session, test_questions: TestCreate):
             models.TestQuestion(
                 question_id=item.question_id,
                 mode=item.mode,
-                is_required=item.is_required,
                 max_score_question=item.max_score,
                 penalty_per_error=item.penalty_per_error,
                 order_questions=item.order_questions,

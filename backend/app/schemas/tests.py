@@ -8,7 +8,6 @@ from app.schemas.questions import QuestionCreate
 
 class QuestionInTest(BaseModel):
     question_id: int
-    is_required: bool#обезательный ли ворос
     mode: GradingMode
     max_score: Decimal
     penalty_per_error: Decimal = Field(default=0)
@@ -26,7 +25,6 @@ class QuestionInTestResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     question_id: int
-    is_required: bool
     mode: GradingMode
     max_score: Decimal = Field(validation_alias="max_score_question")
     penalty_per_error: Decimal
@@ -56,7 +54,6 @@ class AllTestsResponse(BaseModel):
 class TestQuestionAdd(BaseModel):
     question_id: int | None = None
     question: QuestionCreate | None = None 
-    is_required: bool = False
     mode: GradingMode = GradingMode.all_or_nothing
     max_score: Decimal = Field(ge=0)
     penalty_per_error: Decimal = Field(default=Decimal("0"), ge=0)
@@ -64,7 +61,6 @@ class TestQuestionAdd(BaseModel):
 
 
 class TestQuestionUpdate(BaseModel):
-    is_required: bool | None = None
     mode: GradingMode | None = None
     max_score: Decimal | None = Field(default=None, ge=0)
     penalty_per_error: Decimal | None = Field(default=None, ge=0)

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Enum as SAEnum, ForeignKey, Numeric, Boolean
+from sqlalchemy import CheckConstraint, Enum as SAEnum, ForeignKey, Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -41,7 +41,6 @@ class TestQuestion(Base):
 
     test_id: Mapped[int] = mapped_column(ForeignKey("Tests.id"), primary_key=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("Questions.id"), primary_key=True)
-    is_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     mode: Mapped[GradingMode] = mapped_column(
         SAEnum(GradingMode, name="grading_mode",
                values_callable=lambda enum: [e.value for e in enum]),

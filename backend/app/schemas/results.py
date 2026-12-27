@@ -84,7 +84,6 @@ class QuestionAnswerResult(BaseModel):
     question_id: int
     text: str | None
     type: QuestionType
-    is_required: bool | None
     score: Decimal | None
     is_correct: bool | None
     max_score: Decimal | None

@@ -59,7 +59,6 @@ def add_question_to_test(db: Session, test_id: int, data: TestQuestionAdd):
     db_link = models.TestQuestion(
         test_id=test_id,
         question_id=question_id,
-        is_required=data.is_required,
         mode=data.mode,
         max_score_question=data.max_score,
         penalty_per_error=data.penalty_per_error,
@@ -79,8 +78,6 @@ def update_test_question(
 ):
     db_link = _get_test_question_link(db, test_id, question_id)
 
-    if data.is_required is not None:
-        db_link.is_required = data.is_required
     if data.mode is not None:
         db_link.mode = data.mode
     if data.max_score is not None:
