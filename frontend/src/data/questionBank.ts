@@ -172,7 +172,6 @@ export interface Question {
   sequenceItems: SequenceItem[];
   shuffle: boolean;
   points: number;
-  required: boolean;
   parameterizedTask?: ParameterizedTask;
   bankSourceKey?: string;
 }

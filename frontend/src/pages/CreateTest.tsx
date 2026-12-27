@@ -42,10 +42,7 @@ import {
   type SequenceItem,
 } from '../data/questionBank';
 import { QuestionBank } from './QuestionBank';
-import {
-  createTestWithQuestions,
-  TestCreationError,
-} from '../api/testCreation';
+import { createTestWithQuestions } from '../api/tests';
 
 const inputClass =
   'h-9 w-full rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent';
@@ -83,6 +80,15 @@ type PreviewResponse = {
   matching: Record<number, string>;
   sequenceIds: number[];
 };
+
+const publicationStatusOptions = [
+  { value: 'draft', label: 'Черновик' },
+  { value: 'published', label: 'Опубликован' },
+  { value: 'archived', label: 'Архив' },
+] as const;
+
+type PublicationStatus =
+  (typeof publicationStatusOptions)[number]['value'];
 
 let nextId = 100;
 
@@ -154,9 +160,11 @@ export const CreateTest = () => {
     mockSpecialities[0]?.value ?? '',
   );
   const [description, setDescription] = useState('');
+  const [publicationStatus, setPublicationStatus] =
+    useState<PublicationStatus>('draft');
   const [step, setStep] = useState(1);
 
-  const steps = ['Основное', 'Вопросы', 'Оценка', 'Публикация'];
+  const steps = ['Основное', 'Вопросы', 'Публикация'];
 
   const [questions, setQuestions] = useState<Question[]>([]);
   const [activeQuestionId, setActiveQuestionId] = useState<number | null>(null);
@@ -385,7 +393,6 @@ export const CreateTest = () => {
         sequenceItems: createSequenceItems(),
         shuffle: false,
         points: 1,
-        required: false,
       },
     ]);
     setActiveQuestionId(id);
@@ -586,8 +593,12 @@ export const CreateTest = () => {
 
       if (usageChanged) persistQuestionBank(updatedEntries);
       navigate(returnTo);
-    } catch (requestError) {
-      if (requestError instanceof TestCreationError) {
+    } catch (requestError: unknown) {
+      if (
+        requestError instanceof Error &&
+        'testId' in requestError &&
+        typeof requestError.testId === 'number'
+      ) {
         // Keep the id so the user can open the partially created test instead
         // of accidentally creating a duplicate with the same title.
         setCreatedTestId(requestError.testId);
@@ -832,7 +843,7 @@ export const CreateTest = () => {
 
       {/* Этапы создания */}
       <div className="flex h-12.5 shrink-0 items-center border-b border-dark-border bg-dark-panel px-5 md:px-8">
-        <div className="mx-auto grid w-full max-w-262.5 grid-cols-4">
+        <div className="mx-auto grid w-full max-w-262.5 grid-cols-3">
           {steps.map((item, index) => {
             const stepNumber = index + 1;
             const isActive = step === stepNumber;
@@ -842,7 +853,9 @@ export const CreateTest = () => {
               <div
                 key={item}
                 className={`flex items-center gap-2.5 px-3 ${
-                  index !== 3 ? 'border-r border-dark-border' : ''
+                  index !== steps.length - 1
+                    ? 'border-r border-dark-border'
+                    : ''
                 }`}
               >
                 <div
@@ -1349,17 +1362,6 @@ export const CreateTest = () => {
                           />
                         </Field>
                       </div>
-                      <label className="flex h-[34px] cursor-pointer items-center gap-2 text-[11px] text-text-muted">
-                        <input
-                          type="checkbox"
-                          checked={activeQuestion.required}
-                          onChange={(e) =>
-                            updateQuestion({ required: e.target.checked })
-                          }
-                          className="h-3.5 w-3.5 accent-[#58A6FF]"
-                        />
-                        обязательный
-                      </label>
                     </div>
                   </div>
                 ) : (
@@ -1379,26 +1381,61 @@ export const CreateTest = () => {
           </div>
         )}
 
-        {/* Этапы 3 и 4 */}
-        {step >= 3 && (
+        {/* Этап 3 — Публикация */}
+        {step === 3 && (
           <div className="h-full overflow-auto px-5 pb-5 pt-6 md:px-8">
             <div className="mx-auto max-w-278.75">
               <h1 className="mb-1 text-xl font-semibold text-text-main">
-                {steps[step - 1]}
+                Публикация
               </h1>
 
               <p className="mb-5 text-xs text-text-muted">
-                Следующий этап создания теста.
+                Выберите статус теста
               </p>
 
-              <div className="rounded-lg border border-dark-border bg-dark-panel p-5">
-                <h2 className="text-sm font-semibold text-text-main">
-                  {steps[step - 1]}
+              <div>
+                <h2
+                  id="test-status-title"
+                  className="text-xs font-semibold uppercase tracking-wide text-text-muted"
+                >
+                  СТАТУС
                 </h2>
 
-                <p className="mt-2 text-xs text-text-muted">
-                  Настройки будут добавлены на следующем этапе разработки.
-                </p>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="test-status-title"
+                  className="mt-4 flex flex-col gap-3"
+                >
+                  {publicationStatusOptions.map((option) => {
+                    const isActive = publicationStatus === option.value;
+                    const inputId = `publication-status-${option.value}`;
+
+                    return (
+                      <label
+                        key={option.value}
+                        htmlFor={inputId}
+                        className="flex w-fit cursor-pointer items-center gap-3 py-1 text-sm"
+                      >
+                        <input
+                          id={inputId}
+                          type="radio"
+                          name="publication-status"
+                          value={option.value}
+                          checked={isActive}
+                          onChange={() => setPublicationStatus(option.value)}
+                          className="h-4 w-4 shrink-0 cursor-pointer accent-accent"
+                        />
+                        <span
+                          className={
+                            isActive ? 'text-text-main' : 'text-text-muted'
+                          }
+                        >
+                          {option.label}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -1435,7 +1472,7 @@ export const CreateTest = () => {
             isSaving || (step === 1 && (!title.trim() || !speciality))
           }
           onClick={() => {
-            if (step === 4) {
+            if (step === 3) {
               if (createdTestId !== null) {
                 navigate(`/tests/${createdTestId}`);
               } else {
@@ -1448,7 +1485,7 @@ export const CreateTest = () => {
           }}
           className="h-8.5 rounded-lg bg-accent px-4 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {step === 4
+          {step === 3
             ? createdTestId !== null
               ? 'Открыть созданный тест'
               : isSaving

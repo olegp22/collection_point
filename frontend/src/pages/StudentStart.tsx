@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
@@ -12,13 +12,14 @@ import {
   type MyAssignmentItem,
 } from '../api/studentStart';
 
-const DEFAULT_INSTRUCTION = `1. Внимательно читайте условия.
-2. Перед началом ознакомьтесь с заданиями.
-3. Следуйте инструкциям на экране.
-4. Обязательные вопросы отмечены ★.`;
-
 export const StudentStart = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const assignmentIdParam = searchParams.get('assignmentId');
+  const selectedAssignmentId =
+    assignmentIdParam && Number.isInteger(Number(assignmentIdParam))
+      ? Number(assignmentIdParam)
+      : null;
 
   const [assignments, setAssignments] = useState<MyAssignmentItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,9 +74,15 @@ export const StudentStart = () => {
         );
       }
 
-      // Передаём UUID попытки следующей странице
-      navigate(`/student/test/${attempt.current_test_id}`, {
+      // Сохраняем контекст попытки и выбранного назначения для возврата.
+      const testQuery = new URLSearchParams({
+        testingAttemptId: attempt.id,
+        assignmentId: String(assignment.assignment_id),
+      });
+
+      navigate(`/student/test/${attempt.current_test_id}?${testQuery}`, {
         state: {
+          assignmentId: assignment.assignment_id,
           testingAttemptId: attempt.id,
           testingId: attempt.testing_id,
           testingTestId: attempt.current_testing_test_id,
@@ -95,8 +102,10 @@ export const StudentStart = () => {
 
   const availableAssignments = assignments.filter(
     (item) =>
-      item.testing_status === 'published' ||
-      item.active_attempt_id !== null,
+      (item.testing_status === 'published' ||
+        item.active_attempt_id !== null) &&
+      (selectedAssignmentId === null ||
+        item.assignment_id === selectedAssignmentId),
   );
 
   return (
@@ -133,36 +142,57 @@ export const StudentStart = () => {
                 className="rounded-xl border border-dark-border bg-dark-panel px-7 py-8 sm:px-8"
               >
 
-                {/* Название тестирования */}
+                {/* Название тестирования и только его основной тест */}
                 <div>
                   <h1 className="text-2xl font-semibold text-text-main">
                     {assignment.testing_name}
                   </h1>
 
                   <p className="mt-1 text-sm text-text-muted">
-                    {assignment.test_title || 'Тестирование'}
+                    Основной тест: {assignment.test_title || 'не указан'}
                   </p>
                 </div>
+
+                {(assignment.testing_description ||
+                  assignment.test_description) && (
+                  <>
+                    <div className="my-5 border-t border-dark-border" />
+
+                    {assignment.testing_description && (
+                      <div>
+                        <h2 className="mb-3 text-sm font-semibold text-text-main">
+                          Описание тестирования
+                        </h2>
+                        <p className="whitespace-pre-wrap text-sm leading-7 text-text-muted">
+                          {assignment.testing_description}
+                        </p>
+                      </div>
+                    )}
+
+                    {assignment.test_description && (
+                      <div className={assignment.testing_description ? 'mt-4' : ''}>
+                        <h2 className="mb-3 text-sm font-semibold text-text-main">
+                          Описание основного теста
+                        </h2>
+                        <p className="whitespace-pre-wrap text-sm leading-7 text-text-muted">
+                          {assignment.test_description}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
 
                 {/* Разделитель */}
                 <div className="my-5 border-t border-dark-border" />
 
-                {/* Инструкция */}
+                {/* Инструкция основного теста */}
                 <div>
                   <h2 className="mb-3 text-sm font-semibold text-text-main">
                     Инструкция
                   </h2>
-
-                  <div>
-                    {DEFAULT_INSTRUCTION.split('\n').map((line, index) => (
-                      <p
-                        key={index}
-                        className="text-sm leading-7 text-text-muted"
-                      >
-                        {line}
-                      </p>
-                    ))}
-                  </div>
+                  <p className="whitespace-pre-wrap text-sm leading-7 text-text-muted">
+                    {assignment.test_instruction || 'Инструкция не указана.'}
+                  </p>
                 </div>
 
                 {/* Разделитель */}
@@ -189,14 +219,16 @@ export const StudentStart = () => {
                   <button
                     type="button"
                     onClick={() => handleStart(assignment)}
-                    disabled={starting}
+                    disabled={starting || !assignment.test_id}
                     className="flex h-10 w-full max-w-51 items-center justify-center rounded-md bg-accent px-8 text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {starting
                       ? 'Загрузка...'
-                      : assignment.active_attempt_id
-                        ? 'Продолжить тестирование'
-                        : 'Начать тестирование'}
+                      : !assignment.test_id
+                        ? 'Основной тест не настроен'
+                        : assignment.active_attempt_id
+                          ? 'Продолжить тестирование'
+                          : 'Начать тестирование'}
                   </button>
                 </div>
 

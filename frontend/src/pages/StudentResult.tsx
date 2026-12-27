@@ -169,6 +169,13 @@ export const StudentResult = () => {
   const location = useLocation();
   const { attemptId: routeAttemptId } = useParams();
   const [searchParams] = useSearchParams();
+  const assignmentIdParam = searchParams.get('assignmentId');
+  const assignmentId =
+    assignmentIdParam && Number.isInteger(Number(assignmentIdParam))
+      ? Number(assignmentIdParam)
+      : null;
+  const studentStartPath =
+    assignmentId === null ? '/student' : `/student?assignmentId=${assignmentId}`;
 
   const [result, setResult] = useState<StudentTestingResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -307,7 +314,7 @@ export const StudentResult = () => {
 
             <button
               type="button"
-              onClick={() => navigate('/student')}
+              onClick={() => navigate(studentStartPath)}
               className="mt-4 h-8 w-full rounded-md bg-accent text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
             >
               Вернуться

@@ -20,9 +20,13 @@ class MyAssignmentItem(BaseModel):
     assignment_id: int
     testing_id: int | None
     testing_name: str | None
+    testing_description: str | None
     testing_status: TestingStatus | None
+    testing_test_id: int | None
     test_id: int | None
     test_title: str | None
+    test_description: str | None
+    test_instruction: str | None
     source: AssignmentSource
     status: AssignmentStatus
     created_at: datetime | None

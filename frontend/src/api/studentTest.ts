@@ -63,7 +63,6 @@ export interface PreviewQuestionItem {
   question_id: number;
   text: string | null;
   type: BackendQuestionType;
-  is_required: boolean;
   mode: 'all_or_nothing' | 'partial_credit';
   max_score: number;
   penalty_per_error: number;

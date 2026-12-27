@@ -27,7 +27,6 @@ export interface TestQuestion {
     | 'parameterized_task';
   options: TestOption[];
   points: number;
-  isRequired: boolean;
   isEditable?: boolean;
   mode?: 'all_or_nothing' | 'partial_credit';
   penaltyPerError?: number;
@@ -73,14 +72,13 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
     description: 'Тест на базовые структуры данных: массивы, списки, деревья и алгоритмы сортировки.',
     speciality: 'Аналитик',
     status: 'Опубликован',
-    instruction: '1. Внимательно читайте условия.\n2. На тест отводится 30 минут.\n3. Можно возвращаться к вопросам.\n4. Обязательные отмечены ★.',
+    instruction: '1. Внимательно читайте условия.\n2. На тест отводится 30 минут.\n3. Можно возвращаться к вопросам.',
     questions: [
       {
         id: 1,
         text: 'Бинарный поиск',
         type: 'single',
         points: 5,
-        isRequired: true,
         options: [
           { id: 'o1', text: 'Работает только с отсортированным массивом', isCorrect: true },
           { id: 'o2', text: 'Имеет сложность O(n)', isCorrect: false },
@@ -91,7 +89,6 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
         text: 'Выберите сортировки O(n log n)',
         type: 'multiple',
         points: 8,
-        isRequired: false,
         options: [
           { id: 'o1', text: 'Быстрая сортировка', isCorrect: true },
           { id: 'o2', text: 'Слиянием', isCorrect: true },
@@ -104,7 +101,6 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
         text: 'Соотнесите структуру и порядок работы',
         type: 'matching',
         points: 6,
-        isRequired: false,
         options: [],
         pairs: [
           { id: 'p1', left: 'Стек', right: 'LIFO' },
@@ -118,7 +114,6 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
         text: 'Расставьте этапы быстрой сортировки по порядку',
         type: 'sequence',
         points: 8,
-        isRequired: false,
         options: [],
         sequenceItems: [
           { id: 's1', text: 'Выбор опорного элемента' },
@@ -131,7 +126,6 @@ export const mockTestsLibraryData: TestLibraryItem[] = [
         text: 'Что такое дейкстра?',
         type: 'single',
         points: 6,
-        isRequired: false,
         options: [
           { id: 'o1', text: 'Алгоритм поиска кратчайшего пути', isCorrect: true },
           { id: 'o2', text: 'Структура данных', isCorrect: false },

@@ -172,7 +172,6 @@ function TestDetails() {
             { value: '', is_correct: false },
           ],
         },
-        is_required: false,
         mode: 'all_or_nothing',
         max_score: 1,
         penalty_per_error: 0,
@@ -218,7 +217,6 @@ function TestDetails() {
       await updateQuestion(activeQuestion.id, payload);
       try {
         await updateTestQuestion(testId, activeQuestion.id, {
-          is_required: activeQuestion.isRequired,
           mode: activeQuestion.mode ?? 'all_or_nothing',
           max_score: activeQuestion.points,
           penalty_per_error: activeQuestion.penaltyPerError ?? 0,
@@ -1020,15 +1018,6 @@ function TestDetails() {
                             className="h-8 w-20 rounded-md border border-dark-border bg-input-bg px-2 text-sm text-text-main outline-none focus:border-accent"
                           />
                         </div>
-                        <label className="flex cursor-pointer items-center gap-2 pt-4 text-xs text-text-main">
-                          <input
-                            type="checkbox"
-                            checked={activeQuestion.isRequired}
-                            onChange={(e) => updateActiveQuestion({ isRequired: e.target.checked })}
-                            className="h-4 w-4 accent-accent"
-                          />
-                          обязательный
-                        </label>
                       </div>
                       <button
                         type="button"

@@ -7,9 +7,13 @@ export interface MyAssignmentItem {
   assignment_id: number;
   testing_id: number | null;
   testing_name: string | null;
+  testing_description: string | null;
   testing_status: string | null;
+  testing_test_id: number | null;
   test_id: number | null;
   test_title: string | null;
+  test_description: string | null;
+  test_instruction: string | null;
   source: string;
   status: string;
   created_at: string | null;

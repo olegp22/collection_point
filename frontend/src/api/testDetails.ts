@@ -10,7 +10,6 @@ export const getTestQuestion = async (
     id: question.id,
     text: question.text ?? '',
     points: Number(link.max_score),
-    isRequired: link.is_required,
     mode: link.mode,
     penaltyPerError: Number(link.penalty_per_error),
   };

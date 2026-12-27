@@ -25,14 +25,35 @@ def get_my_assignments(db: Session, user: models.User) -> list[MyAssignmentItem]
 
     result: list[MyAssignmentItem] = []
     for item in assignments:
+        # A student sees only the entry test of a testing, never the
+        # additional steps configured by the organizer.
+        entry_step = None
+        if item.testing:
+            entry_step = next(
+                (step for step in item.testing.test_links if step.is_entry),
+                None,
+            )
+        if entry_step:
+            main_test = entry_step.test
+        elif item.testing is None:
+            main_test = item.test
+        else:
+            main_test = None
+
         result.append(
             MyAssignmentItem(
                 assignment_id=item.id,
                 testing_id=item.testing_id,
                 testing_name=item.testing.name if item.testing else None,
+                testing_description=(
+                    item.testing.description if item.testing else None
+                ),
                 testing_status=item.testing.status if item.testing else None,
-                test_id=item.test_id,
-                test_title=item.test.title if item.test else None,
+                testing_test_id=entry_step.id if entry_step else None,
+                test_id=main_test.id if main_test else None,
+                test_title=main_test.title if main_test else None,
+                test_description=main_test.description if main_test else None,
+                test_instruction=main_test.instruction if main_test else None,
                 source=item.source,
                 status=item.status,
                 created_at=item.create_at,

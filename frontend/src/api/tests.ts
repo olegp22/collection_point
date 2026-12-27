@@ -12,7 +12,6 @@ export interface TestSummary {
 
 export interface TestQuestionLink {
   question_id: number;
-  is_required: boolean;
   mode: 'all_or_nothing' | 'partial_credit';
   max_score: number;
   penalty_per_error: number;
@@ -30,7 +29,6 @@ export interface TestCreatePayload {
   specialty: string;
   question_in_test: {
     question_id: number;
-    is_required: boolean;
     mode: 'all_or_nothing' | 'partial_credit';
     max_score: number;
     penalty_per_error: number;
@@ -41,7 +39,6 @@ export interface TestCreatePayload {
 export interface TestQuestionAddPayload {
   question_id?: number;
   question?: QuestionCreatePayload;
-  is_required: boolean;
   mode: 'all_or_nothing' | 'partial_credit';
   max_score: number;
   penalty_per_error: number;
@@ -84,7 +81,6 @@ export type QuestionCreatePayload =
     };
 
 export interface TestQuestionUpdatePayload {
-  is_required?: boolean;
   mode?: 'all_or_nothing' | 'partial_credit';
   max_score?: number;
   penalty_per_error?: number;
@@ -373,7 +369,6 @@ export const createTestWithQuestions = async (
       const question = questions[index];
       const link = await addQuestionToTest(createdTest.id, {
         question: questionPayloads[index],
-        is_required: question.required,
         mode: 'all_or_nothing',
         max_score: question.points,
         penalty_per_error: 0,

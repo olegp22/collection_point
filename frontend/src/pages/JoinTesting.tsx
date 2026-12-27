@@ -86,7 +86,9 @@ export const JoinTesting = () => {
             </p>
             <button
               type="button"
-              onClick={() => navigate('/student')}
+              onClick={() =>
+                navigate(`/student?assignmentId=${result.assignment_id}`)
+              }
               className="w-full rounded-md bg-accent py-2 text-sm font-semibold text-dark-bg hover:bg-[#388BFD]"
             >
               Перейти к тестированию
