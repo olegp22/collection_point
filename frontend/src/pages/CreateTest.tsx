@@ -42,6 +42,10 @@ import {
   type SequenceItem,
 } from '../data/questionBank';
 import { QuestionBank } from './QuestionBank';
+import {
+  createTestWithQuestions,
+  TestCreationError,
+} from '../api/testCreation';
 
 const inputClass =
   'h-9 w-full rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent';
@@ -121,90 +125,6 @@ const createSequenceItems = (): SequenceItem[] => [
   { id: createId(), text: '' },
 ];
 
-const initialQuestions: Question[] = [
-  {
-    id: 1,
-    title: 'Бинарный поиск',
-    type: 'single',
-    text: 'Какова временная сложность бинарного поиска?',
-    answers: [
-      { id: 11, text: 'O(n)', correct: false },
-      { id: 12, text: 'O(log n)', correct: true },
-      { id: 13, text: 'O(n²)', correct: false },
-    ],
-    pairs: [],
-    sequenceItems: [],
-    shuffle: false,
-    points: 5,
-    required: false,
-  },
-  {
-    id: 2,
-    title: 'Сортировки',
-    type: 'multiple',
-    text: 'Выберите сортировки O(n log n)',
-    answers: [
-      { id: 21, text: 'Быстрая', correct: true },
-      { id: 22, text: 'Слиянием', correct: true },
-      { id: 23, text: 'Пузырьком', correct: false },
-      { id: 24, text: 'Вставками', correct: false },
-    ],
-    pairs: [],
-    sequenceItems: [],
-    shuffle: false,
-    points: 8,
-    required: false,
-  },
-  {
-    id: 3,
-    title: 'Дейкстра',
-    type: 'single',
-    text: 'Для чего используется алгоритм Дейкстры?',
-    answers: [
-      { id: 31, text: 'Поиск кратчайшего пути', correct: true },
-      { id: 32, text: 'Сортировка массива', correct: false },
-      { id: 33, text: 'Поиск элемента', correct: false },
-    ],
-    pairs: [],
-    sequenceItems: [],
-    shuffle: false,
-    points: 10,
-    required: false,
-  },
-  {
-    id: 4,
-    title: 'Соотнесение',
-    type: 'matching',
-    text: 'Соотнесите структуру и порядок работы',
-    answers: [],
-    pairs: [
-      { id: 41, left: 'Стек', right: 'LIFO' },
-      { id: 42, left: 'Очередь', right: 'FIFO' },
-      { id: 43, left: 'Дерево', right: 'Иерархия' },
-    ],
-    sequenceItems: [],
-    shuffle: true,
-    points: 6,
-    required: false,
-  },
-  {
-    id: 5,
-    title: 'Последовательность',
-    type: 'sequence',
-    text: 'Расставьте этапы быстрой сортировки по порядку',
-    answers: [],
-    pairs: [],
-    sequenceItems: [
-      { id: 51, text: 'Выбор опорного элемента' },
-      { id: 52, text: 'Разбиение массива' },
-      { id: 53, text: 'Рекурсивная сортировка частей' },
-    ],
-    shuffle: false,
-    points: 8,
-    required: false,
-  },
-];
-
 const getTestCountLabel = (count: number) => {
   const remainder = count % 10;
 
@@ -238,8 +158,11 @@ export const CreateTest = () => {
 
   const steps = ['Основное', 'Вопросы', 'Оценка', 'Публикация'];
 
-  const [questions, setQuestions] = useState<Question[]>(initialQuestions);
-  const [activeQuestionId, setActiveQuestionId] = useState(4);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [activeQuestionId, setActiveQuestionId] = useState<number | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [createdTestId, setCreatedTestId] = useState<number | null>(null);
   const [testInstanceId] = useState(
     () => `${Date.now()}-${createId()}`,
   );
@@ -496,24 +419,18 @@ export const CreateTest = () => {
     });
   };
 
-  const updateAnswer = (id: number, updates: Partial<Answer>) => {
-    const answers = activeQuestion.answers.map((answer) => {
-      if (activeQuestion.type === 'single' && updates.correct) {
-        return { ...answer, correct: answer.id === id };
-      }
-
-      return answer.id === id ? { ...answer, ...updates } : answer;
-    });
-
-    updateQuestion({ answers });
-  };
-
   // Обновление единственного правильного ответа для текстового вопроса
   const updateExpectedAnswer = (text: string) => {
     const answer = activeQuestion.answers[0];
 
     if (answer) {
-      updateAnswer(answer.id, { text });
+      updateQuestion({
+        answers: activeQuestion.answers.map((item, index) => ({
+          ...item,
+          text: index === 0 ? text : item.text,
+          correct: index === 0,
+        })),
+      });
     } else {
       updateQuestion({
         answers: [{ id: createId(), text, correct: true }],
@@ -609,45 +526,80 @@ export const CreateTest = () => {
     setDraggedQuestionId(null);
   };
 
-  const handleFinish = () => {
-    const sourceKeys = new Set<string>();
-    questions.forEach((question) => {
-      if (question.bankSourceKey) sourceKeys.add(question.bankSourceKey);
-    });
+  const handleFinish = async () => {
+    if (isSaving) return;
 
-    const testName = title.trim() || 'Новый тест';
-    let usageChanged = false;
-    const updatedEntries = questionBank.map((entry) => {
-      const sourceKey =
-        entry.sourceKey ?? entry.question.bankSourceKey ?? `bank:${entry.id}`;
-      if (!sourceKeys.has(sourceKey)) return entry;
+    setSaveError('');
+    setCreatedTestId(null);
+    setIsSaving(true);
 
-      const usedInTests = entry.usedInTests ?? [];
-      if (usedInTests.some((test) => test.id === testInstanceId)) {
-        return entry;
+    try {
+      const createdTest = await createTestWithQuestions(
+        {
+          title: title.trim(),
+          // The current form does not collect a separate student instruction.
+          // The backend requires the field, so send an empty value rather than
+          // changing the form or the backend contract.
+          instruction: '',
+          description: description.trim(),
+          specialty: speciality,
+        },
+        questions,
+      );
+
+      const sourceKeys = new Set<string>();
+      questions.forEach((question) => {
+        if (question.bankSourceKey) sourceKeys.add(question.bankSourceKey);
+      });
+
+      const savedTestId = String(createdTest.id);
+      const testName = createdTest.title;
+      let usageChanged = false;
+      const updatedEntries = questionBank.map((entry) => {
+        const sourceKey =
+          entry.sourceKey ?? entry.question.bankSourceKey ?? `bank:${entry.id}`;
+        if (!sourceKeys.has(sourceKey)) return entry;
+
+        const usedInTests = entry.usedInTests ?? [];
+        if (usedInTests.some((test) => test.id === savedTestId)) {
+          return entry;
+        }
+
+        usageChanged = true;
+        return {
+          ...entry,
+          usedIn: entry.usedIn + 1,
+          usedInTests: [
+            ...usedInTests,
+            {
+              id: savedTestId,
+              title: testName,
+              speciality:
+                mockSpecialities.find((item) => item.value === speciality)
+                  ?.title ?? speciality,
+              questionCount: questions.length,
+            },
+          ],
+          updatedAt: new Date().toISOString(),
+        };
+      });
+
+      if (usageChanged) persistQuestionBank(updatedEntries);
+      navigate(returnTo);
+    } catch (requestError) {
+      if (requestError instanceof TestCreationError) {
+        // Keep the id so the user can open the partially created test instead
+        // of accidentally creating a duplicate with the same title.
+        setCreatedTestId(requestError.testId);
       }
-
-      usageChanged = true;
-      return {
-        ...entry,
-        usedIn: entry.usedIn + 1,
-        usedInTests: [
-          ...usedInTests,
-          {
-            id: testInstanceId,
-            title: testName,
-            speciality:
-              mockSpecialities.find((item) => item.value === speciality)
-                ?.title ?? speciality,
-            questionCount: questions.length,
-          },
-        ],
-        updatedAt: new Date().toISOString(),
-      };
-    });
-
-    if (usageChanged) persistQuestionBank(updatedEntries);
-    navigate(returnTo);
+      setSaveError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Не удалось создать тест. Проверьте соединение и попробуйте ещё раз.',
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const renderPreview = () => {
@@ -1458,6 +1410,8 @@ export const CreateTest = () => {
         <button
           type="button"
           onClick={() => {
+            setSaveError('');
+            setCreatedTestId(null);
             if (step === 1) {
               navigate(returnTo);
             } else if (step === 2 && showQuestionBank) {
@@ -1477,10 +1431,16 @@ export const CreateTest = () => {
 
         <button
           type="button"
-          disabled={step === 1 && (!title.trim() || !speciality)}
+          disabled={
+            isSaving || (step === 1 && (!title.trim() || !speciality))
+          }
           onClick={() => {
             if (step === 4) {
-              handleFinish();
+              if (createdTestId !== null) {
+                navigate(`/tests/${createdTestId}`);
+              } else {
+                void handleFinish();
+              }
             } else {
               setShowQuestionBank(false);
               setStep(step + 1);
@@ -1488,9 +1448,33 @@ export const CreateTest = () => {
           }}
           className="h-8.5 rounded-lg bg-accent px-4 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {step === 4 ? 'Завершить' : 'Далее →'}
+          {step === 4
+            ? createdTestId !== null
+              ? 'Открыть созданный тест'
+              : isSaving
+                ? 'Сохраняем...'
+                : 'Завершить'
+            : 'Далее →'}
         </button>
       </div>
+
+      {saveError && (
+        <div
+          role="alert"
+          className="fixed bottom-16 left-1/2 z-40 flex w-[min(90%,40rem)] -translate-x-1/2 items-center justify-between gap-3 rounded-lg border border-[#F85149]/40 bg-[#3D2020] p-3 text-xs text-[#FF7B72] shadow-lg"
+        >
+          <span>{saveError}</span>
+          {createdTestId !== null && (
+            <button
+              type="button"
+              onClick={() => navigate(`/tests/${createdTestId}`)}
+              className="shrink-0 rounded-md border border-[#F85149]/40 px-2.5 py-1.5 text-[#FF7B72] hover:bg-[#F85149]/10"
+            >
+              Открыть тест №{createdTestId}
+            </button>
+          )}
+        </div>
+      )}
 
       {showSaveConfirmation && activeBankEntry && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4">
