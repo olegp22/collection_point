@@ -168,7 +168,7 @@ export const Registration = () => {
                 <label className="text-xs font-medium text-text-main">Код сотрудника</label>
                 <span className="text-[10px] text-text-muted">необязательно</span>
               </div>
-              <input type="text" value={employeeCode} onChange={(event) => setEmployeeCode(event.target.value)} placeholder="Придумайте свой код" className={`${inputClass} placeholder:text-[#6E7681]`} />
+              <input type="text" value={employeeCode} onChange={(event) => setEmployeeCode(event.target.value)} placeholder="Введите код" className={`${inputClass} placeholder:text-[#6E7681]`} />
               <p className="mt-1 text-[10px] text-text-muted">Действующий код назначит роль сотрудника; без него создаётся аккаунт студента.</p>
             </div>
 

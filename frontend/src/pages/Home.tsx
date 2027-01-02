@@ -71,12 +71,6 @@ const statusOptions = [
   { value: 'archived', label: 'Архив' },
   { value: 'deleted', label: 'Удалено' },
 ];
-const specialityOptions = [
-  { value: 'Аналитик', label: 'Аналитик' },
-  { value: 'Программист', label: 'Программист' },
-  { value: 'QA', label: 'QA' },
-  { value: 'Тимлид', label: 'Тимлид' },
-];
 const periodOptions = [
   { value: 'week', label: 'Последняя неделя' },
   { value: 'month', label: 'Последний месяц' },
@@ -112,7 +106,6 @@ export const Home = () => {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [specialityFilter, setSpecialityFilter] = useState('');
   const [periodFilter, setPeriodFilter] = useState('');
 
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
@@ -163,25 +156,20 @@ export const Home = () => {
 
   const filteredTests = useMemo(() => {
     const value = search.trim().toLowerCase();
-    //специальность и период сервер не отдаёт — фильтры оставлены как в дизайне
     return testings.filter((test) => {
       const matchesSearch =
         !value ||
         test.name.toLowerCase().includes(value) ||
         (test.description ?? '').toLowerCase().includes(value);
-      const matchesSpeciality =
-        !specialityFilter ||
-        (test.description ?? '').toLowerCase().includes(specialityFilter.toLowerCase());
 
-      return matchesSearch && matchesSpeciality;
+      return matchesSearch;
     });
-  }, [testings, search, specialityFilter]);
+  }, [testings, search]);
 
   //сброс фильтров
   const resetFilters = () => {
     setSearch('');
     setStatusFilter('');
-    setSpecialityFilter('');
     setPeriodFilter('');
   };
 
@@ -213,7 +201,6 @@ export const Home = () => {
   const activeFilters =
     Number(search.trim() !== '') +
     Number(statusFilter !== '') +
-    Number(specialityFilter !== '') +
     Number(periodFilter !== '');
 
   return (
@@ -260,7 +247,6 @@ export const Home = () => {
 
             {/*фильтры (используют FilterSelect)*/}
             <FilterSelect value={statusFilter} onChange={setStatusFilter} placeholder="Статус" options={statusOptions} className="w-27" />
-            <FilterSelect value={specialityFilter} onChange={setSpecialityFilter} placeholder="Спец." options={specialityOptions} className="w-24.5" />
             <FilterSelect value={periodFilter} onChange={setPeriodFilter} placeholder="Период" options={periodOptions} className="w-28.5" />
           </div>
 

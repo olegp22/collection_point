@@ -2,8 +2,6 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { ApiError } from '../api/client';
 import { getMyProfile, updateMyProfile } from '../api/users';
 
-type SettingsTab = 'profile' | 'team';
-
 //выносим повторяющиеся классы tailwind
 const sectionClass = "rounded-lg border border-dark-border bg-dark-panel p-4";
 const titleClass = "mb-5 text-xs font-semibold uppercase tracking-wide text-text-muted";
@@ -11,28 +9,12 @@ const inputBaseClass = "h-9 w-full rounded-md border border-dark-border bg-input
 const inputClass = `${inputBaseClass} px-2.5`;
 const passwordInputClass = `${inputBaseClass} px-3`;
 
-//выносим данные для рендеринга
-const tabs: { id: SettingsTab; label: string }[] = [
-  { id: 'profile', label: 'Профиль' },
-  { id: 'team', label: 'Команда' },
-];
-
-const teamMembers = [
-  ['Радыно Екатерина', 'Тимлид'],
-  ['Гашкова Полина', 'Аналитик'],
-  ['Канонерова Анастасия', 'Дизайнер'],
-  ['Дарыбаева Розалина', 'Frontend-разработчик'],
-  ['Протопопов Олег', 'Backend-разработчик'],
-];
-
 const activeSessions = [
   { title: 'Текущий браузер', isCurrent: true },
   { title: 'Другое устройство', isCurrent: false },
 ];
 
 export const Settings = () => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
-
   const [name, setName] = useState('');
   const [surname, setSurname] = useState('');
   const [patronymic, setPatronymic] = useState('');
@@ -44,7 +26,6 @@ export const Settings = () => {
   const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
-  const [twoFactor, setTwoFactor] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [showSessions, setShowSessions] = useState(false);
 
@@ -160,32 +141,14 @@ export const Settings = () => {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-dark-bg">
-      {/*заголовок и вкладки*/}
+      {/*заголовок*/}
       <div className="shrink-0 border-b border-dark-border px-6 pt-5 md:px-8">
         <h1 className="text-xl font-semibold text-text-main">Настройки</h1>
-
-        <div className="mt-4 flex items-center gap-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 px-4 pb-2.5 text-sm transition-colors ${
-                activeTab === tab.id
-                  ? 'border-accent text-text-main'
-                  : 'border-transparent text-text-muted hover:text-text-main'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/*содержимое*/}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-8">
-        {activeTab === 'profile' ? (
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
 
             {/*личные данные*/}
             <section className={sectionClass}>
@@ -292,26 +255,6 @@ export const Settings = () => {
 
               <div className="border-t border-dark-border" />
 
-              {/*двухфакторная аутентификация*/}
-              <div className="flex items-center justify-between gap-3 py-5">
-                <div>
-                  <p className="text-sm font-medium text-text-main">Двухфакторная аутентификация</p>
-                  <p className="mt-1 text-xs text-text-muted">Доп. код при входе</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTwoFactor(!twoFactor)}
-                  className={`shrink-0 rounded-md px-3 py-1 text-xs font-medium ${
-                    twoFactor ? 'bg-[#123D25] text-[#3FB950]' : 'bg-[#3D1D1D] text-[#F85149]'
-                  }`}
-                >
-                  <span className="mr-1">●</span>
-                  {twoFactor ? 'Вкл' : 'Выкл'}
-                </button>
-              </div>
-
-              <div className="border-t border-dark-border" />
-
               {/*активные сессии*/}
               <div className="py-5">
                 <div className="flex items-center justify-between gap-3">
@@ -343,21 +286,7 @@ export const Settings = () => {
                 )}
               </div>
             </section>
-          </div>
-        ) : (
-          /*вкладка команды*/
-          <section className="max-w-3xl rounded-lg border border-dark-border bg-dark-panel p-5">
-            <h2 className={titleClass}>Команда</h2>
-            <div className="space-y-4">
-              {teamMembers.map(([member, role]) => (
-                <div key={member} className="flex items-center justify-between border-b border-dark-border pb-3 last:border-0">
-                  <span className="text-sm text-text-main">{member}</span>
-                  <span className="text-xs text-text-muted">{role}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        </div>
       </div>
     </div>
   );
