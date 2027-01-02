@@ -15,6 +15,7 @@ class ResultUser(BaseModel):
     name: str
     surname: str
     patronymic: str | None
+    email: str
 
 
 class ResultStep(BaseModel):
@@ -54,6 +55,8 @@ class TestingResultSummary(BaseModel):
     completed_steps: int
     started_at: datetime | None
     finished_at: datetime | None
+    total_score: Decimal
+    max_score: Decimal
     test_results: list[TestResultSummary] = Field(default_factory=list)
 
 

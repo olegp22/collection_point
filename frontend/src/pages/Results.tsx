@@ -21,7 +21,6 @@ import { EmptyState } from '../components/EmptyState';
 
 type Outcome = 'passed' | 'waiting' | 'failed';
 type StatusFilter = 'all' | Outcome;
-type AdditionalFilter = 'all' | 'none' | Outcome;
 type ResultRow = {
   result: TestingResultSummary;
   main: TestResultSummary | null;
@@ -91,6 +90,12 @@ const getResultRow = (result: TestingResultSummary): ResultRow => {
 const formatScore = (test: TestResultSummary | null) =>
   !test || test.total_score === null ? '—' : String(test.total_score);
 
+const getTestingTotals = (result: TestingResultSummary) => {
+  const formatPoints = (points: number | string) =>
+    String(Number(Number(points).toFixed(2)));
+  return `${formatPoints(result.total_score)} / ${formatPoints(result.max_score)}`;
+};
+
 const FilterSelect = ({
   value,
   onChange,
@@ -125,18 +130,10 @@ const statusOptions = [
   { value: 'failed', label: 'Не прошёл' },
 ];
 
-const additionalOptions = [
-  { value: 'none', label: 'Не назначен' },
-  { value: 'waiting', label: 'Назначен · ждёт' },
-  { value: 'passed', label: 'Пройден' },
-  { value: 'failed', label: 'Не пройден' },
-];
-
 const tableHeaders = [
   { label: 'Студент', className: '' },
   { label: 'Дата осн.', className: 'w-28' },
-  { label: 'Баллы осн.', className: 'w-28' },
-  { label: 'Доп. тест', className: 'w-44' },
+  { label: 'Баллы', className: 'w-28' },
   { label: 'Итог', className: 'w-36' },
   { label: '', className: 'w-8' },
 ];
@@ -149,7 +146,6 @@ export const Results = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [additionalFilter, setAdditionalFilter] = useState<AdditionalFilter>('all');
   const [testingFilter, setTestingFilter] = useState('all');
 
   useEffect(() => {
@@ -200,11 +196,9 @@ export const Results = () => {
           (statusFilter === 'passed' &&
             (row.totalStatus === 'passed' || row.totalStatus === 'passedAdditional')) ||
           row.totalStatus === statusFilter;
-        const matchesAdditional =
-          additionalFilter === 'all' || row.additionalStatus === additionalFilter;
-        return matchesStatus && matchesAdditional;
+        return matchesStatus;
       }),
-    [selectedRows, statusFilter, additionalFilter],
+    [selectedRows, statusFilter],
   );
 
   const testingOptions = useMemo(
@@ -218,37 +212,17 @@ export const Results = () => {
   const mainTestTitle = selectedRows.find((row) => row.main)?.main?.test_title;
   const additionalTestTitle = selectedRows.find((row) => row.additional)?.additional?.test_title;
 
-  const stats = useMemo(() => {
-    const mainPassed = selectedRows.filter((row) => row.main?.passed === true).length;
-    const mainFailed = selectedRows.filter((row) => row.main?.passed === false).length;
-    const additionalAssigned = selectedRows.filter((row) => row.additionalStatus !== 'none').length;
-    const additionalPassed = selectedRows.filter((row) => row.additionalStatus === 'passed').length;
-    const totalPassed = selectedRows.filter(
-      (row) => row.totalStatus === 'passed' || row.totalStatus === 'passedAdditional',
-    ).length;
-    const percent = (count: number) =>
-      selectedRows.length > 0 ? `${((count / selectedRows.length) * 100).toFixed(1)}%` : '—';
-
-    return [
-      { id: 'main-passed', title: 'Прошли основной', value: mainPassed, description: percent(mainPassed), color: 'text-text-main' },
-      { id: 'main-failed', title: 'Не прошли', value: mainFailed, description: percent(mainFailed), color: 'text-[#F85149]' },
-      { id: 'additional-assigned', title: 'Доп. назначен', value: additionalAssigned, description: 'всего участников', color: 'text-[#BC8CFF]' },
-      { id: 'additional-passed', title: 'Доп. пройден', value: additionalPassed, description: percent(additionalPassed), color: 'text-[#3FB950]' },
-      { id: 'total-passed', title: 'Итог прошли', value: totalPassed, description: 'осн. или доп.', color: 'text-text-main' },
-    ];
-  }, [selectedRows]);
-
   const resetFilters = () => {
     if (search) setIsLoading(true);
     setSearch('');
     setStatusFilter('all');
-    setAdditionalFilter('all');
     setTestingFilter('all');
   };
 
   const exportCSV = () => {
-    const headers = ['Студент', 'Дата основного теста', 'Баллы основного теста', 'Дополнительный тест', 'Итог'];
+    const headers = ['Студент', 'Дата основного теста', 'Баллы', 'Дополнительный тест', 'Итог'];
     const rowsToExport = filteredRows.map(({ result, main, additional, additionalStatus, totalStatus }) => {
+      const totals = getTestingTotals(result);
       const additionalLabel =
         additionalStatus === 'none'
           ? '—'
@@ -267,7 +241,7 @@ export const Results = () => {
       return [
         formatShortName(result.user),
         formatResultDate(main?.started_at ?? result.started_at),
-        `${formatScore(main)} / ${main?.passing_score ?? '—'}`,
+        totals,
         additionalLabel,
         totalLabel,
       ];
@@ -294,12 +268,6 @@ export const Results = () => {
       setStatusFilter(value);
     }
   };
-  const selectedAdditional = (value: string) => {
-    if (value === 'all' || value === 'none' || value === 'passed' || value === 'waiting' || value === 'failed') {
-      setAdditionalFilter(value);
-    }
-  };
-
   return (
     <div className="flex h-full min-h-0 flex-col p-3 md:p-5 lg:p-6">
       <div className="mx-auto flex min-h-0 w-full max-w-400 flex-1 flex-col">
@@ -327,16 +295,6 @@ export const Results = () => {
             ))}
           </div>
         </div>
-
-        <section className="mb-4 grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-5">
-          {stats.map((stat) => (
-            <div key={stat.id} className="flex min-h-24 flex-col justify-between rounded-lg border border-dark-border bg-dark-panel p-3.5">
-              <h2 className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{stat.title}</h2>
-              <p className={`text-2xl font-semibold ${stat.color}`}>{stat.value}</p>
-              <p className="text-[11px] text-text-muted">{stat.description}</p>
-            </div>
-          ))}
-        </section>
 
         <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -366,13 +324,6 @@ export const Results = () => {
               placeholder="Статус"
               options={statusOptions}
               className="w-28"
-            />
-            <FilterSelect
-              value={additionalFilter}
-              onChange={selectedAdditional}
-              placeholder="Доп. тест"
-              options={additionalOptions}
-              className="w-36"
             />
           </div>
           <span className="whitespace-nowrap text-xs text-text-muted">
@@ -416,7 +367,7 @@ export const Results = () => {
               }
             />
           ) : (
-            <table className="w-full min-w-[760px] border-collapse text-left">
+            <table className="w-full min-w-[680px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-dark-panel">
                 <tr className="h-10 border-b border-dark-border text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                   <th className="w-10 bg-dark-panel px-2"><span className="sr-only">Выбрать</span></th>
@@ -428,7 +379,8 @@ export const Results = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-hover">
-                {filteredRows.map(({ result, main, additional, additionalStatus, totalStatus }) => {
+                {filteredRows.map(({ result, main, totalStatus }) => {
+                  const totals = getTestingTotals(result);
                   const totalType: Outcome =
                     totalStatus === 'passed' || totalStatus === 'passedAdditional'
                       ? 'passed'
@@ -462,21 +414,9 @@ export const Results = () => {
                         {formatResultDate(main?.started_at ?? result.started_at)}
                       </td>
                       <td className="px-2">
-                        <span className={`text-sm font-medium ${main?.passed === false ? 'text-[#F85149]' : 'text-text-main'}`}>
-                          {formatScore(main)} / {main?.passing_score ?? '—'}
+                        <span className={`text-sm font-medium ${totalStatus === 'failed' ? 'text-[#F85149]' : 'text-text-main'}`}>
+                          {totals}
                         </span>
-                      </td>
-                      <td className="px-2">
-                        {additionalStatus === 'none' ? (
-                          <span className="text-sm text-text-muted">—</span>
-                        ) : additionalStatus === 'waiting' ? (
-                          <StatusBadge type="waiting" label="назначен · ждёт" />
-                        ) : (
-                          <StatusBadge
-                            type={additionalStatus}
-                            label={`${outcomeLabels[additionalStatus]} · ${formatScore(additional)}`}
-                          />
-                        )}
                       </td>
                       <td className="px-2">
                         <StatusBadge type={totalType} label={totalLabel} />

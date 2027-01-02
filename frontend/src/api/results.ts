@@ -9,6 +9,7 @@ export interface ResultUser {
   name: string;
   surname: string;
   patronymic: string | null;
+  email: string;
 }
 
 export interface ResultStep {
@@ -30,6 +31,8 @@ export interface TestingResultSummary {
   completed_steps: number;
   started_at: string | null;
   finished_at: string | null;
+  total_score: number | string;
+  max_score: number | string;
   test_results: TestResultSummary[];
 }
 
@@ -95,6 +98,7 @@ export const getTestingResults = (options: {
   testingName?: string;
   student?: string;
   studentId?: string;
+  offset?: number;
   limit?: number;
   signal?: AbortSignal;
 } = {}) => {
@@ -103,6 +107,7 @@ export const getTestingResults = (options: {
   if (options.testingName?.trim()) params.set('testing_name', options.testingName.trim());
   if (options.student?.trim()) params.set('student', options.student.trim());
   if (options.studentId) params.set('student_id', options.studentId);
+  if (options.offset !== undefined) params.set('offset', String(options.offset));
   if (options.limit !== undefined) params.set('limit', String(options.limit));
 
   const query = params.toString();

@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -24,12 +25,41 @@ def _step_response(step):
     )
 
 
+def _score_totals(results, current_step) -> tuple[Decimal, Decimal]:
+    earned_by_step: dict[str, Decimal] = {}
+    maximum_by_step: dict[str, Decimal] = {}
+
+    for result in results:
+        step_key = (
+            f"step:{result.testing_test_id}"
+            if result.testing_test_id is not None
+            else f"attempt:{result.id}"
+        )
+        maximum_by_step.setdefault(step_key, result.max_score)
+        if result.completed_at is not None and result.total_score is not None:
+            earned_by_step[step_key] = result.total_score
+
+    if current_step is not None:
+        step_key = f"step:{current_step.id}"
+        if step_key not in maximum_by_step:
+            maximum_by_step[step_key] = sum(
+                (link.max_score_question for link in current_step.test.question_links),
+                Decimal("0"),
+            )
+
+    return (
+        sum(earned_by_step.values(), Decimal("0")),
+        sum(maximum_by_step.values(), Decimal("0")),
+    )
+
+
 def _summary(attempt):
     results = sorted(
         attempt.test_results,
         key=lambda result: (result.started_at or datetime.min, str(result.id)),
     )
     last = results[-1] if results else None
+    total_score, max_score = _score_totals(results, attempt.current_step)
     return TestingResultSummary(
         attempt_id=attempt.id,
         testing_id=attempt.testing_id,
@@ -44,6 +74,8 @@ def _summary(attempt):
         }),
         started_at=attempt.started_at,
         finished_at=attempt.finished_at,
+        total_score=total_score,
+        max_score=max_score,
         test_results=[_test_summary(result) for result in results],
     )
 
@@ -52,9 +84,12 @@ def _testing_query(db):
     return db.query(models.TestingAttempt).options(
         selectinload(models.TestingAttempt.user),
         selectinload(models.TestingAttempt.testing),
-        selectinload(models.TestingAttempt.current_step).selectinload(models.TestingTest.test),
+        selectinload(models.TestingAttempt.current_step)
+        .selectinload(models.TestingTest.test)
+        .selectinload(models.Test.question_links),
         selectinload(models.TestingAttempt.test_results)
-        .selectinload(models.ResultTest.testing_step).selectinload(models.TestingTest.test),
+        .selectinload(models.ResultTest.testing_step)
+        .selectinload(models.TestingTest.test),
         selectinload(models.TestingAttempt.test_results).selectinload(models.ResultTest.test),
     )
 

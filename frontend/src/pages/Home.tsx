@@ -215,9 +215,6 @@ export const Home = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <button type="button" className="border border-dark-border bg-dark-panel hover:bg-dark-hover text-text-main px-3 py-2 rounded-lg text-sm transition-colors">
-              Отчёт
-            </button>
             <button type="button" onClick={() => navigate('/testing/new')} className="bg-accent hover:bg-[#388BFD] text-dark-bg font-semibold px-3 py-2 rounded-lg text-sm transition-colors">
               + Новое тестирование
             </button>

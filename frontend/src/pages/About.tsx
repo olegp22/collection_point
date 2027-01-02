@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 import { EmptyState } from '../components/EmptyState';
 import { ApiError } from '../api/client';
@@ -214,14 +214,6 @@ export const About = () => {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/testing/new')}
-            className="flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-          >
-            <Plus className="h-4 w-4" />
-            Новое тестирование
-          </button>
         </div>
 
         {/*требует внимания*/}
@@ -287,15 +279,6 @@ export const About = () => {
                 icon="📋"
                 title="Пока нет тестирований"
                 description="Создайте первую кампанию, чтобы она появилась здесь."
-                actions={
-                  <button
-                    type="button"
-                    onClick={() => navigate('/testing/new')}
-                    className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD]"
-                  >
-                    + Новое тестирование
-                  </button>
-                }
               />
             ) : (
               <div className="divide-y divide-dark-hover">
