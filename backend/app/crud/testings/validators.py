@@ -1,12 +1,41 @@
 from collections import defaultdict
+from datetime import date, datetime
 from decimal import Decimal
 from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from zoneinfo import ZoneInfo
 
 from app import models
 from app.models.enums import TestingStatus
 from app.schemas.testings import TestingTransitionCreate
+
+ACCESS_TIMEZONE = ZoneInfo("Europe/Moscow")
+
+
+def validate_access_window(start_date: date | None, end_date: date | None) -> None:
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Дата окончания не может быть раньше даты начала",
+        )
+
+
+def ensure_access_window_open(
+    testing: models.Testing,
+    current_date: date | None = None,
+) -> None:
+    today = current_date or datetime.now(ACCESS_TIMEZONE).date()
+    if testing.start_date and today < testing.start_date:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Тестирование станет доступно {testing.start_date:%d.%m.%Y}",
+        )
+    if testing.end_date and today > testing.end_date:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Срок доступа к тестированию завершился {testing.end_date:%d.%m.%Y}",
+        )
 
 
 def get_test_max_scores(db: Session, test_ids: set[int]) -> dict[int, Decimal]:

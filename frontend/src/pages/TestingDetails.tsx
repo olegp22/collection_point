@@ -53,6 +53,8 @@ export const TestingDetails = () => {
     id: number;
     name: string;
     description: string;
+    startDate: string;
+    endDate: string;
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
@@ -109,9 +111,16 @@ export const TestingDetails = () => {
   const name = draft?.id === testingId ? draft.name : testing?.name ?? '';
   const description =
     draft?.id === testingId ? draft.description : testing?.description ?? '';
+  const startDate =
+    draft?.id === testingId ? draft.startDate : testing?.start_date ?? '';
+  const endDate =
+    draft?.id === testingId ? draft.endDate : testing?.end_date ?? '';
   const isDirty =
     Boolean(testing) &&
-    (name !== testing?.name || description !== (testing?.description ?? ''));
+    (name !== testing?.name ||
+      description !== (testing?.description ?? '') ||
+      startDate !== (testing?.start_date ?? '') ||
+      endDate !== (testing?.end_date ?? ''));
   const isDeleted = testing?.status === 'deleted';
   const isBusy = isSaving || isChangingStatus || isDeleting || isCopying || isManagingSteps;
   const steps = testing
@@ -152,11 +161,18 @@ export const TestingDetails = () => {
 
     setActionError('');
     setActionMessage('');
+    if (startDate && endDate && endDate < startDate) {
+      setActionError('Дата окончания не может быть раньше даты начала.');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const updated = await updateTesting(testingId, {
         name: name.trim(),
         description,
+        start_date: startDate || null,
+        end_date: endDate || null,
       });
       updateLoadedTesting(updated);
       setDraft(null);
@@ -686,6 +702,8 @@ export const TestingDetails = () => {
                     id: testingId,
                     name: event.target.value,
                     description,
+                    startDate,
+                    endDate,
                   })
                 }
                 className="w-full rounded-lg border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent disabled:opacity-50"
@@ -705,10 +723,59 @@ export const TestingDetails = () => {
                     id: testingId,
                     name,
                     description: event.target.value,
+                    startDate,
+                    endDate,
                   })
                 }
                 className="w-full resize-y rounded-lg border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent disabled:opacity-50"
               />
+            </div>
+            <div className="mt-4">
+              <label htmlFor="testing-start-date" className="mb-1.5 block text-sm text-text-muted">
+                Дата начала доступа
+              </label>
+              <input
+                id="testing-start-date"
+                type="date"
+                value={startDate}
+                max={endDate || undefined}
+                disabled={isDeleted || isBusy}
+                onChange={(event) =>
+                  setDraft({
+                    id: testingId,
+                    name,
+                    description,
+                    startDate: event.target.value,
+                    endDate,
+                  })
+                }
+                className="w-full rounded-lg border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent disabled:opacity-50"
+              />
+            </div>
+            <div className="mt-4">
+              <label htmlFor="testing-end-date" className="mb-1.5 block text-sm text-text-muted">
+                Дата окончания доступа
+              </label>
+              <input
+                id="testing-end-date"
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                disabled={isDeleted || isBusy}
+                onChange={(event) =>
+                  setDraft({
+                    id: testingId,
+                    name,
+                    description,
+                    startDate,
+                    endDate: event.target.value,
+                  })
+                }
+                className="w-full rounded-lg border border-dark-border bg-input-bg px-3 py-2 text-sm text-text-main outline-none focus:border-accent disabled:opacity-50"
+              />
+              <p className="mt-1.5 text-xs text-text-muted">
+                Оставьте даты пустыми, чтобы не ограничивать доступ. Кампания появится в «Требует внимания» за 3 дня до окончания.
+              </p>
             </div>
             <button
               type="button"

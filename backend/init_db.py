@@ -1,6 +1,6 @@
 import os
 import time
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from app.db.session import Base, SessionLocal, engine
 import app.models  # noqa: F401 — регистрируем все таблицы в Base.metadata
@@ -59,9 +59,22 @@ def ensure_default_employee_codes() -> None:
         db.close()
 
 
+def ensure_testing_date_columns() -> None:
+    with engine.begin() as connection:
+        columns = {
+            column["name"]
+            for column in inspect(connection).get_columns("Testings")
+        }
+        if "start_date" not in columns:
+            connection.execute(text('ALTER TABLE "Testings" ADD COLUMN start_date DATE'))
+        if "end_date" not in columns:
+            connection.execute(text('ALTER TABLE "Testings" ADD COLUMN end_date DATE'))
+
+
 if __name__ == "__main__":
     wait_for_db()
     Base.metadata.create_all(bind=engine)
+    ensure_testing_date_columns()
     ensure_default_admin()
     ensure_default_employee_codes()
     print("[init_db] База данных готова.")

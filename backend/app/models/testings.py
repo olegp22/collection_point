@@ -1,8 +1,10 @@
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum as SAEnum,
     ForeignKey,
@@ -36,6 +38,8 @@ class Testing(Base):
         server_default="draft",
         nullable=False,
     )
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     invite_code: Mapped[str | None] = mapped_column(Text, unique=True, nullable=True)
 
     @property

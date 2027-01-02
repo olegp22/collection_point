@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,6 +23,8 @@ class TestingTransitionCreate(BaseModel):
 class TestingCreate(BaseModel):
     name: str
     description: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
     tests: list[TestingTestCreate]
     transitions: list[TestingTransitionCreate] = Field(default_factory=list)
 
@@ -29,6 +32,8 @@ class TestingCreate(BaseModel):
 class TestingUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 class IncomingTransitionAdd(BaseModel):
@@ -99,6 +104,8 @@ class TestingResponse(BaseModel):
     name: str
     description: str | None
     status: TestingStatus
+    start_date: date | None
+    end_date: date | None
     invite_code: str | None = None
     invite_url: str | None = None
 

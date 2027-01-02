@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { register } from '../api/auth';
+import { Header } from '../components/Header';
+import { Footer } from '../components/Footer';
 
 //выносим повторяющиеся классы
 const inputClass = "h-8.5 w-full rounded-md border border-dark-border bg-input-bg px-2.5 text-xs text-text-main outline-none focus:border-accent";
@@ -84,33 +86,10 @@ export const Registration = () => {
   };
 
   return (
-    <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-dark-bg text-text-main">
+    <div className="h-screen w-full flex flex-col bg-dark-bg text-text-main overflow-hidden">
 
       {/*шапка*/}
-      <header className="relative z-10 flex h-16 shrink-0 items-center justify-between border-b border-dark-border bg-dark-panel px-5 md:px-7">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <LogoIcon size="sm" />
-          <span className="text-base font-semibold">testcore</span>
-        </div>
-
-        {/*поиск*/}
-        <div className="absolute left-1/2 hidden w-[min(40%,560px)] -translate-x-1/2 sm:block">
-          <input
-            type="text"
-            placeholder="Поиск..."
-            className="h-8.5 w-full rounded-lg border border-dark-border bg-input-bg px-3 text-sm text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent"
-          />
-        </div>
-
-        <div className="flex items-center gap-5">
-          <button type="button" aria-label="Помощь" className="text-sm text-text-main hover:text-accent">
-            ?
-          </button>
-          <button type="button" aria-label="Профиль" className="flex h-8 w-8 items-center justify-center rounded-full border border-dark-border bg-dark-hover text-xs text-text-muted">
-            ИП
-          </button>
-        </div>
-      </header>
+      <Header showProfile={false} />
 
       {/*основная область*/}
       <main className="flex min-h-0 flex-1 overflow-y-auto px-4 py-6">
@@ -202,26 +181,7 @@ export const Registration = () => {
       </main>
 
       {/*подвал*/}
-      <footer className="flex min-h-35 shrink-0 items-center border-t border-dark-border bg-dark-panel px-5 py-4">
-        <div className="mx-auto flex w-full max-w-400 items-center justify-between">
-          
-          {/*логотип*/}
-          <div className="flex shrink-0 items-center gap-2.5">
-            <LogoIcon size="md" />
-            <span className="text-base font-semibold">testcore</span>
-          </div>
-
-          {/*информация о команде*/}
-          <div className="text-center text-[11px] leading-5 text-text-muted">
-            <p>Тимлид: Радыно Екатерина; Аналитик: Гашкова Полина; Дизайнер: Канонерова Анастасия;</p>
-            <p>Frontend-разработчик: Дарыбаева Розалина; Backend-разработчик: Протопопов Олег.</p>
-            <p className="mt-1 text-[#6E7681]">@Testcore 2026</p>
-          </div>
-
-          <div className="w-9 shrink-0" />
-
-        </div>
-      </footer>
+      <Footer />
 
     </div>
   );

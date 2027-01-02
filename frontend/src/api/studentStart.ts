@@ -9,6 +9,8 @@ export interface MyAssignmentItem {
   testing_name: string | null;
   testing_description: string | null;
   testing_status: string | null;
+  start_date: string | null;
+  end_date: string | null;
   testing_test_id: number | null;
   test_id: number | null;
   test_title: string | null;

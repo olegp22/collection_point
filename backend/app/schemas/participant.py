@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pydantic import BaseModel
 
@@ -22,6 +22,8 @@ class MyAssignmentItem(BaseModel):
     testing_name: str | None
     testing_description: str | None
     testing_status: TestingStatus | None
+    start_date: date | None
+    end_date: date | None
     testing_test_id: int | None
     test_id: int | None
     test_title: str | None

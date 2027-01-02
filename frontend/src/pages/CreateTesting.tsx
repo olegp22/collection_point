@@ -9,6 +9,7 @@ import {
   publishTesting,
 } from '../api/testings';
 import { getTests, type TestSummary } from '../api/tests';
+import { getAccessDateInputValue } from '../dateUtils';
 // import { mockSpecialities } from '../data/specialities';
 
 type Step = 1 | 2 | 3 | 4;
@@ -37,7 +38,7 @@ const Label = ({ children, required }: { children: ReactNode, required?: boolean
 const Input = ({ label, wrapperClass = '', required, ...props }: any) => (
   <div className={wrapperClass}>
     {label && <Label required={required}>{label}</Label>}
-    <input {...props} className={`h-9 w-full rounded-lg border border-dark-border bg-input-bg px-3 text-sm text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent ${props.className || ''}`} />
+    <input {...props} required={required} className={`h-9 w-full rounded-lg border border-dark-border bg-input-bg px-3 text-sm text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent ${props.className || ''}`} />
   </div>
 );
 
@@ -215,8 +216,8 @@ export const CreateTesting = () => {
   const [campaignName, setCampaignName] = useState('');
   // const [speciality, setSpeciality] = useState('');
   const [description, setDescription] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [startDate, setStartDate] = useState(() => getAccessDateInputValue());
+  const [endDate, setEndDate] = useState(() => getAccessDateInputValue(30));
   const [afterMessage, setAfterMessage] = useState('Спасибо за прохождение! Ждём на стажировке.');
 
   const [selectedTest, setSelectedTest] = useState<number | null>(null);
@@ -229,8 +230,6 @@ export const CreateTesting = () => {
 
   const [isActiveByLink, setIsActiveByLink] = useState(true);
   const [isDateRestricted, setIsDateRestricted] = useState(true);
-  const [publicationStartDate, setPublicationStartDate] = useState('2025-05-12');
-  const [publicationEndDate, setPublicationEndDate] = useState('2025-05-20');
   const [publicationStatus, setPublicationStatus] = useState<'draft' | 'published' | 'archived'>('published');
 
   const testLink = `${window.location.origin}/aB3xK9`;
@@ -339,6 +338,14 @@ export const CreateTesting = () => {
       return;
     }
 
+    if (
+      isDateRestricted &&
+      (!startDate || !endDate || endDate < startDate)
+    ) {
+      setError('Укажите корректный период доступа к тестированию.');
+      return;
+    }
+
     if (additionalTests.length > 1) {
       setError('API поддерживает непересекающиеся диапазоны переходов. Оставьте один дополнительный тест для сохранения этой формы.');
       return;
@@ -360,6 +367,8 @@ export const CreateTesting = () => {
       const created = await createTesting({
         name: campaignName.trim(),
         description: description.trim() || null,
+        start_date: isDateRestricted ? startDate : null,
+        end_date: isDateRestricted ? endDate : null,
         tests: [
           {
             test_id: selectedTest,
@@ -495,12 +504,17 @@ export const CreateTesting = () => {
                 </div>
               </Section>
               
-              <Section title="Сроки">
+              <Section title="Период доступа">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <Input label="Дата начала" type="date" value={startDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setStartDate(e.target.value)} />
-                  <Input label="Дата окончания" type="date" value={endDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setEndDate(e.target.value)} />
+                  <Input label="Дата начала" type="date" value={startDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setStartDate(e.target.value)} max={endDate} required={isDateRestricted} />
+                  <Input label="Дата окончания" type="date" value={endDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setEndDate(e.target.value)} min={startDate} required={isDateRestricted} />
                   <Textarea wrapperClass="md:col-span-2" label="Сообщение после прохождения" value={afterMessage} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setAfterMessage(e.target.value)} rows={2} />
                 </div>
+                {!isDateRestricted && (
+                  <p className="mt-3 text-xs text-text-muted">
+                    Ограничение по датам выключено на шаге «Публикация».
+                  </p>
+                )}
               </Section>
               
               <NavButtons
@@ -707,8 +721,8 @@ export const CreateTesting = () => {
                     </label>
                     {isDateRestricted && (
                       <div className="mt-3 grid grid-cols-1 gap-3 pl-6.5 sm:grid-cols-2">
-                        <Input label="Дата начала" type="date" value={publicationStartDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setPublicationStartDate(e.target.value)} max={publicationEndDate} />
-                        <Input label="Дата окончания" type="date" value={publicationEndDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setPublicationEndDate(e.target.value)} min={publicationStartDate} />
+                        <Input label="Дата начала" type="date" value={startDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setStartDate(e.target.value)} max={endDate} required />
+                        <Input label="Дата окончания" type="date" value={endDate} onChange={(e: ChangeEvent<HTMLInputElement>) => setEndDate(e.target.value)} min={startDate} required />
                       </div>
                     )}
                   </div>
@@ -727,8 +741,8 @@ export const CreateTesting = () => {
               </Section>
 
               <p className="mt-4 text-xs leading-5 text-text-muted">
-                API сохранит название, описание, выбранные тесты и условие перехода. Даты, сроки,
-                сообщения, ограничения доступа и ссылки останутся только в этой форме.
+                API сохранит название, описание, выбранные тесты, условие перехода и период доступа.
+                Сроки дополнительных тестов, сообщения и ссылки останутся только в этой форме.
               </p>
               
               <NavButtons

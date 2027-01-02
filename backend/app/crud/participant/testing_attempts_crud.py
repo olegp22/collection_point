@@ -11,6 +11,7 @@ from app.models.enums import (
     TestingStatus,
 )
 from app.schemas.participant import TestingAttemptResponse
+from app.crud.testings.validators import ensure_access_window_open
 from .answers_crud import evaluate_and_close_attempt
 
 
@@ -61,6 +62,8 @@ def start_testing_attempt(
     )
     if existing_attempt:
         return _to_attempt_response(existing_attempt)
+
+    ensure_access_window_open(db_testing)
 
     assignment = (
         db.query(models.TestAssignment)

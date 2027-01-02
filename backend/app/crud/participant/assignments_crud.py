@@ -49,6 +49,8 @@ def get_my_assignments(db: Session, user: models.User) -> list[MyAssignmentItem]
                     item.testing.description if item.testing else None
                 ),
                 testing_status=item.testing.status if item.testing else None,
+                start_date=item.testing.start_date if item.testing else None,
+                end_date=item.testing.end_date if item.testing else None,
                 testing_test_id=entry_step.id if entry_step else None,
                 test_id=main_test.id if main_test else None,
                 test_title=main_test.title if main_test else None,

@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { HelpCircle, Hexagon } from 'lucide-react';
+import { Hexagon } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { login } from '../api/auth';
+import { Header } from '../components/Header';
+import { Footer } from '../components/Footer';
 
 //выносим повторяющиеся классы tailwind
 const inputClass = "h-8.5 w-full rounded-md border border-dark-border bg-input-bg px-3 text-xs text-text-main outline-none placeholder:text-[#6E7681] focus:border-accent";
@@ -61,24 +63,10 @@ export const Login = () => {
   };
 
   return (
-    <div className="flex h-screen min-h-0 w-full flex-col overflow-hidden rounded-xl border border-dark-border bg-dark-bg text-text-main">
+    <div className="h-screen w-full flex flex-col bg-dark-bg text-text-main overflow-hidden">
 
       {/*шапка*/}
-      <header className="flex h-13 shrink-0 items-center justify-between border-b border-dark-border bg-dark-panel px-5 md:px-7">
-        <div className="flex items-center gap-2.5">
-          <LogoIcon size="sm" />
-          <span className="text-sm font-semibold">testcore</span>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <button type="button" aria-label="Помощь" className="text-text-muted transition-colors hover:text-accent">
-            <HelpCircle className="h-4 w-4" />
-          </button>
-          <button type="button" aria-label="Профиль" className="flex h-7 w-7 items-center justify-center rounded-full border border-dark-border bg-dark-hover text-[10px] text-text-muted">
-            ИП
-          </button>
-        </div>
-      </header>
+      <Header showProfile={false} />
 
       {/*основная область*/}
       <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-3">
@@ -176,22 +164,7 @@ export const Login = () => {
       </main>
 
       {/*подвал*/}
-      <footer className="flex h-20 shrink-0 items-center border-t border-dark-border bg-dark-panel px-5 py-2 md:px-8">
-        <div className="flex w-full items-center justify-between gap-3">
-          <div className="flex shrink-0 items-center gap-2">
-            <LogoIcon size="md" />
-            <span className="text-sm font-semibold">testcore</span>
-          </div>
-
-          <div className="text-center text-[10px] leading-4 text-text-muted">
-            <p>Тимлид: Радыно Екатерина; Аналитик: Гашкова Полина; Дизайнер: Канонерова Анастасия;</p>
-            <p>Frontend-разработчик: Дарыбаева Розалина; Backend-разработчик: Протопопов Олег.</p>
-            <p className="mt-0.5 text-[#6E7681]">©Testcore 2026</p>
-          </div>
-
-          <div className="w-8 shrink-0" />
-        </div>
-      </footer>
+      <Footer />
 
     </div>
   );

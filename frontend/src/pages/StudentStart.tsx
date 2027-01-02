@@ -11,6 +11,29 @@ import {
   startTestingAttempt,
   type MyAssignmentItem,
 } from '../api/studentStart';
+import { getAccessDateInputValue } from '../dateUtils';
+
+const formatAccessDate = (dateValue: string) => {
+  const [year, month, day] = dateValue.split('-');
+  return `${day}.${month}.${year}`;
+};
+
+const getAccessStatus = (assignment: MyAssignmentItem) => {
+  const today = getAccessDateInputValue();
+  if (assignment.start_date && today < assignment.start_date) {
+    return {
+      isOpen: false,
+      message: `Доступ откроется ${formatAccessDate(assignment.start_date)}`,
+    };
+  }
+  if (assignment.end_date && today > assignment.end_date) {
+    return {
+      isOpen: false,
+      message: `Срок доступа завершился ${formatAccessDate(assignment.end_date)}`,
+    };
+  }
+  return { isOpen: true, message: 'Доступно для прохождения' };
+};
 
 export const StudentStart = () => {
   const navigate = useNavigate();
@@ -136,12 +159,15 @@ export const StudentStart = () => {
         ) : availableAssignments.length > 0 ? (
           <div className="w-full max-w-150 space-y-4">
 
-            {availableAssignments.map((assignment) => (
-              <section
-                key={assignment.assignment_id}
-                className="rounded-xl border border-dark-border bg-dark-panel px-7 py-8 sm:px-8"
-              >
+            {availableAssignments.map((assignment) => {
+              const hasActiveAttempt = assignment.active_attempt_id !== null;
+              const accessStatus = getAccessStatus(assignment);
 
+              return (
+                <section
+                  key={assignment.assignment_id}
+                  className="rounded-xl border border-dark-border bg-dark-panel px-7 py-8 sm:px-8"
+                >
                 {/* Название тестирования и только его основной тест */}
                 <div>
                   <h1 className="text-2xl font-semibold text-text-main">
@@ -201,9 +227,9 @@ export const StudentStart = () => {
                 {/* Информация о тестировании */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-text-muted">
                   <span>
-                    {assignment.active_attempt_id
+                    {hasActiveAttempt
                       ? 'Есть незавершённая попытка'
-                      : 'Доступно для прохождения'}
+                      : accessStatus.message}
                   </span>
                 </div>
 
@@ -219,21 +245,28 @@ export const StudentStart = () => {
                   <button
                     type="button"
                     onClick={() => handleStart(assignment)}
-                    disabled={starting || !assignment.test_id}
+                    disabled={
+                      starting ||
+                      !assignment.test_id ||
+                      (!hasActiveAttempt && !accessStatus.isOpen)
+                    }
                     className="flex h-10 w-full max-w-51 items-center justify-center rounded-md bg-accent px-8 text-sm font-semibold text-dark-bg transition-colors hover:bg-[#388BFD] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {starting
                       ? 'Загрузка...'
                       : !assignment.test_id
                         ? 'Основной тест не настроен'
-                        : assignment.active_attempt_id
+                        : hasActiveAttempt
                           ? 'Продолжить тестирование'
-                          : 'Начать тестирование'}
+                          : accessStatus.isOpen
+                            ? 'Начать тестирование'
+                            : 'Доступ закрыт'}
                   </button>
                 </div>
 
-              </section>
-            ))}
+                </section>
+              );
+            })}
 
           </div>
         ) : (

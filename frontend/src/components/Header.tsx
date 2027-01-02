@@ -1,17 +1,16 @@
 
 import { useEffect, useState } from 'react';
-import { HelpCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, getAccessToken } from '../api/client';
 import { getMyProfile, type UserProfile } from '../api/users';
 
-export const Header = () => {
+export const Header = ({ showProfile = true }: { showProfile?: boolean }) => {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileError, setProfileError] = useState('');
 
   useEffect(() => {
-    if (!getAccessToken()) return;
+    if (!showProfile || !getAccessToken()) return;
 
     let isMounted = true;
 
@@ -31,7 +30,7 @@ export const Header = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [showProfile]);
 
   const profileLabel = profile
     ? `${profile.name} ${profile.surname}`
@@ -62,38 +61,20 @@ export const Header = () => {
         </span>
       </div>
 
-      {/* Поиск */}
-      <div className="absolute left-1/2 -translate-x-1/2 w-[min(40%,650px)]">
-        <input
-          type="text"
-          placeholder="Поиск..."
-          className="w-full h-9.75 bg-input-bg border border-dark-border 
-          rounded-lg pl-3 pr-4 text-sm text-text-main placeholder:text-[#6E7681] 
-          outline-none focus:border-accent"
-        />
-      </div>
-
       {/* Правая часть */}
       <div className="flex items-center gap-5 min-w-25 justify-end">
-
-        <button
-          type="button"
-          aria-label="Помощь"
-          className="text-text-main hover:text-accent"
-        >
-          <HelpCircle className="w-5 h-5" />
-        </button>
-
-        <button
-          type="button"
-          aria-label={profileLabel}
-          title={profileLabel}
-          onClick={() => navigate('/settings')}
-          className="w-9 h-9 rounded-full border border-dark-border 
-          bg-dark-hover text-xs text-text-muted hover:border-accent"
-        >
-          {initials}
-        </button>
+        {showProfile && (
+          <button
+            type="button"
+            aria-label={profileLabel}
+            title={profileLabel}
+            onClick={() => navigate('/settings')}
+            className="w-9 h-9 rounded-full border border-dark-border
+            bg-dark-hover text-xs text-text-muted hover:border-accent"
+          >
+            {initials}
+          </button>
+        )}
 
       </div>
 

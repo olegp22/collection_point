@@ -10,13 +10,17 @@ from .validators import (
     build_transition_schemas,
     ensure_not_deleted,
     get_test_max_scores,
+    ensure_access_window_open,
     validate_passing_scores,
+    validate_access_window,
     validate_single_entry,
     validate_transitions,
 )
 
 
 def create_testing(db: Session, testing: TestingCreate):
+    validate_access_window(testing.start_date, testing.end_date)
+
     name = testing.name.strip()
     if not name:
         raise HTTPException(
@@ -72,6 +76,8 @@ def create_testing(db: Session, testing: TestingCreate):
         name=name,
         description=testing.description,
         status=TestingStatus.draft,
+        start_date=testing.start_date,
+        end_date=testing.end_date,
         test_links=step_objs,
         transitions=[
             models.TestingTransition(
@@ -154,6 +160,8 @@ def copy_testing(db: Session, testing_id: int):
         name=new_name,
         description=source.description,
         status=TestingStatus.draft,
+        start_date=source.start_date,
+        end_date=source.end_date,
         test_links=new_steps,
         transitions=new_transitions,
     )
@@ -166,6 +174,14 @@ def copy_testing(db: Session, testing_id: int):
 def update_testing(db: Session, testing_id: int, data: TestingUpdate):
     db_testing = get_testing_by_id(db, testing_id)
     ensure_not_deleted(db_testing, "Нельзя редактировать удалённое тестирование")
+
+    start_date = (
+        data.start_date if "start_date" in data.model_fields_set else db_testing.start_date
+    )
+    end_date = (
+        data.end_date if "end_date" in data.model_fields_set else db_testing.end_date
+    )
+    validate_access_window(start_date, end_date)
 
     if data.name is not None:
         new_name = data.name.strip()
@@ -188,6 +204,12 @@ def update_testing(db: Session, testing_id: int, data: TestingUpdate):
 
     if "description" in data.model_fields_set:
         db_testing.description = data.description
+
+    if "start_date" in data.model_fields_set:
+        db_testing.start_date = data.start_date
+
+    if "end_date" in data.model_fields_set:
+        db_testing.end_date = data.end_date
 
     db.commit()
     db.refresh(db_testing)
@@ -331,6 +353,8 @@ def join_testing_by_invite(db: Session, invite_code: str, user: models.User):
             "status": existing.status,
             "already_joined": True,
         }
+
+    ensure_access_window_open(db_testing)
 
     assignment = models.TestAssignment(
         testing_id=db_testing.id,

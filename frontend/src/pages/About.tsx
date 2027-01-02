@@ -6,15 +6,19 @@ import { EmptyState } from '../components/EmptyState';
 import { ApiError } from '../api/client';
 import { getMyProfile, type UserProfile } from '../api/users';
 import { getTests, type TestSummary } from '../api/tests';
+import { getDaysUntilAccessDate } from '../dateUtils';
+import {
+  formatResultDate,
+  formatShortName,
+  getTestingResults,
+  toNumber,
+  type TestingResultSummary,
+} from '../api/results';
 import {
   getTestings,
   type TestingStatus,
   type TestingSummary,
 } from '../api/testings';
-import {
-  dashboardAlerts,
-  recentAttempts,
-} from '../data/dashboard';
 
 //локальные ui-компоненты
 
@@ -76,6 +80,11 @@ const today = new Intl.DateTimeFormat('ru-RU', {
   year: 'numeric',
 }).format(new Date());
 
+const daysLeftLabel = (daysLeft: number) => {
+  if (daysLeft === 0) return 'Сегодня';
+  return `${daysLeft} ${daysLeft === 1 ? 'день' : 'дня'}`;
+};
+
 //основной компонент
 
 export const About = () => {
@@ -83,6 +92,7 @@ export const About = () => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [testings, setTestings] = useState<TestingSummary[]>([]);
   const [tests, setTests] = useState<TestSummary[]>([]);
+  const [recentAttempts, setRecentAttempts] = useState<TestingResultSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -90,12 +100,18 @@ export const About = () => {
   useEffect(() => {
     let isMounted = true;
 
-    Promise.all([getMyProfile(), getTestings(), getTests()])
-      .then(([user, testingItems, testItems]) => {
+    Promise.all([
+      getMyProfile(),
+      getTestings(),
+      getTests(),
+      getTestingResults({ limit: 3 }),
+    ])
+      .then(([user, testingItems, testItems, resultItems]) => {
         if (!isMounted) return;
         setProfile(user);
         setTestings(testingItems);
         setTests(testItems);
+        setRecentAttempts(resultItems);
       })
       .catch((requestError: unknown) => {
         if (!isMounted) return;
@@ -143,6 +159,12 @@ export const About = () => {
 
   const publishedTestings = testings.filter((testing) => testing.status === 'published');
   const draftCount = testings.filter((testing) => testing.status === 'draft').length;
+  const closingSoonCampaigns = publishedTestings.flatMap((testing) => {
+    const daysLeft = getDaysUntilAccessDate(testing.end_date);
+    return daysLeft !== null && daysLeft >= 0 && daysLeft <= 3
+      ? [{ testing, daysLeft }]
+      : [];
+  }).sort((first, second) => first.daysLeft - second.daysLeft);
 
   const stats = [
     {
@@ -203,30 +225,30 @@ export const About = () => {
         </div>
 
         {/*требует внимания*/}
-        {dashboardAlerts.length > 0 && (
+        {closingSoonCampaigns.length > 0 && (
           <section className="rounded-lg border border-[#5A4520] bg-dark-panel p-3.5">
             <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#D29922]">
               Требует внимания
             </h2>
 
             <div className="flex flex-col gap-2.5">
-              {dashboardAlerts.map((alert) => (
-                <div key={alert.id} className="flex flex-wrap items-center justify-between gap-2">
+              {closingSoonCampaigns.map(({ testing, daysLeft }) => (
+                <div key={testing.id} className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <Badge variant={alert.type === 'warning' ? 'warning' : 'danger'}>
-                      {alert.label}
+                    <Badge variant={daysLeft <= 1 ? 'danger' : 'warning'}>
+                      {daysLeftLabel(daysLeft)}
                     </Badge>
                     <span className="text-xs text-text-main">
-                      {alert.message}
+                      до закрытия кампании «{testing.name}»
                     </span>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => navigate(alert.path)}
+                    onClick={() => navigate(`/testing/${testing.id}`)}
                     className="flex shrink-0 items-center gap-1 text-xs text-accent hover:text-[#79C0FF]"
                   >
-                    {alert.action}
+                    Открыть
                     <ArrowRight className="h-3 w-3" />
                   </button>
                 </div>
@@ -314,21 +336,33 @@ export const About = () => {
               />
             ) : (
               <div className="divide-y divide-dark-hover">
-                {recentAttempts.map((attempt) => (
-                  <div key={attempt.id} className="flex min-h-16.25 flex-col justify-center gap-1.5 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-text-main">
-                        {attempt.student}
-                      </span>
-                      <Badge variant={attempt.score >= 70 ? 'success' : 'danger'}>
-                        {attempt.score}
-                      </Badge>
+                {recentAttempts.map((attempt) => {
+                  const latestTestResults = [...attempt.test_results].reverse();
+                  const scoredTest =
+                    latestTestResults.find(
+                      (test) => test.is_entry === true && test.percent !== null,
+                    ) ??
+                    latestTestResults.find((test) => test.percent !== null);
+                  const score = toNumber(scoredTest?.percent);
+
+                  return (
+                    <div key={attempt.attempt_id} className="flex min-h-16.25 flex-col justify-center gap-1.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-text-main">
+                          {formatShortName(attempt.user)}
+                        </span>
+                        <Badge variant={score === null ? 'warning' : score >= 70 ? 'success' : 'danger'}>
+                          {score === null
+                            ? attempt.status === 'in_progress' ? 'В процессе' : '—'
+                            : `${Math.round(score)}%`}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-text-muted">
+                        {attempt.testing_name} · {formatResultDate(attempt.finished_at ?? attempt.started_at)}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-text-muted">
-                      {attempt.campaign} · {attempt.time}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>

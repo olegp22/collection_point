@@ -7,6 +7,8 @@ export interface TestingSummary {
   name: string;
   description: string | null;
   status: TestingStatus;
+  start_date?: string | null;
+  end_date?: string | null;
   invite_code?: string | null;
   invite_url?: string | null;
 }
@@ -36,6 +38,8 @@ export interface TestingDetail extends TestingSummary {
 export interface TestingCreatePayload {
   name: string;
   description: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
   tests: {
     test_id: number;
     is_entry: boolean;
@@ -54,6 +58,8 @@ export interface TestingCreatePayload {
 export interface TestingUpdatePayload {
   name?: string;
   description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
 }
 
 export interface TestingTransitionRange {

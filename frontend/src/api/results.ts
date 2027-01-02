@@ -95,6 +95,7 @@ export const getTestingResults = (options: {
   testingName?: string;
   student?: string;
   studentId?: string;
+  limit?: number;
   signal?: AbortSignal;
 } = {}) => {
   const params = new URLSearchParams();
@@ -102,6 +103,7 @@ export const getTestingResults = (options: {
   if (options.testingName?.trim()) params.set('testing_name', options.testingName.trim());
   if (options.student?.trim()) params.set('student', options.student.trim());
   if (options.studentId) params.set('student_id', options.studentId);
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
 
   const query = params.toString();
   return apiRequest<TestingResultSummary[]>(
