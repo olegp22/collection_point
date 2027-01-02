@@ -1,6 +1,8 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { getMyProfile, updateMyProfile } from '../api/users';
+import { getTheme, setTheme, type ThemeMode } from '../theme';
 
 //выносим повторяющиеся классы tailwind
 const sectionClass = "rounded-lg border border-dark-border bg-dark-panel p-4";
@@ -28,6 +30,7 @@ export const Settings = () => {
 
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [showSessions, setShowSessions] = useState(false);
+  const [theme, setCurrentTheme] = useState<ThemeMode>(() => getTheme());
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -113,6 +116,11 @@ export const Settings = () => {
 
       setPhotoName(file.name);
     }
+  };
+
+  const handleThemeChange = (nextTheme: ThemeMode) => {
+    setTheme(nextTheme);
+    setCurrentTheme(nextTheme);
   };
 
   const handlePasswordChange = () => {
@@ -226,8 +234,9 @@ export const Settings = () => {
               </button>
             </section>
 
+            <div className="flex flex-col gap-0">
             {/*безопасность*/}
-            <section className={sectionClass}>
+            <section className={`${sectionClass} rounded-b-none`}>
               <h2 className={titleClass}>Безопасность</h2>
 
               {/*пароль*/}
@@ -286,6 +295,51 @@ export const Settings = () => {
                 )}
               </div>
             </section>
+
+            <section className={`${sectionClass} rounded-t-none border-t-0`}>
+              <h2 className={titleClass}>Внешний вид</h2>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-text-main">Тема оформления</p>
+                  <p className="mt-1 text-xs text-text-muted">
+                    Выберите светлую или тёмную тему интерфейса.
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Тема оформления"
+                  className="inline-flex rounded-lg border border-dark-border bg-input-bg p-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={theme === 'light'}
+                    onClick={() => handleThemeChange('light')}
+                    className={`inline-flex h-8 items-center gap-2 rounded-md px-3 text-xs transition-colors ${
+                      theme === 'light'
+                        ? 'bg-dark-hover text-text-main'
+                        : 'text-text-muted hover:text-text-main'
+                    }`}
+                  >
+                    <Sun className="h-3.5 w-3.5" />
+                    Светлая
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={theme === 'dark'}
+                    onClick={() => handleThemeChange('dark')}
+                    className={`inline-flex h-8 items-center gap-2 rounded-md px-3 text-xs transition-colors ${
+                      theme === 'dark'
+                        ? 'bg-dark-hover text-text-main'
+                        : 'text-text-muted hover:text-text-main'
+                    }`}
+                  >
+                    <Moon className="h-3.5 w-3.5" />
+                    Тёмная
+                  </button>
+                </div>
+              </div>
+            </section>
+            </div>
         </div>
       </div>
     </div>

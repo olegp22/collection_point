@@ -13,16 +13,32 @@
   --color-dark-hover: #21262D;  /* цвет при наведении */
 }
 
+:root {
+  color-scheme: dark;
+  --scrollbar-thumb-color: #30363D;
+  --scrollbar-thumb-hover-color: #484F58;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-dark-panel: #F6F8FA;
+  --color-input-bg: #FFFFFF;
+  --color-accent: #0969DA;
+  --color-text-main: #1F2328;
+  --color-text-muted: #656D76;
+  --color-dark-bg: #FFFFFF;
+  --color-dark-table: #F6F8FA;
+  --color-dark-border: #D0D7DE;
+  --color-dark-hover: #EAEFF3;
+  --scrollbar-thumb-color: #AFB8C1;
+  --scrollbar-thumb-hover-color: #8C959F;
+}
+
 body {
   background-color: var(--color-dark-bg);
   color: var(--color-text-main);
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-}
-
-/* тёмные системные контролы (select, date, скроллбары) */
-:root {
-  color-scheme: dark;
 }
 
 .number-stepper-input {
@@ -36,7 +52,7 @@ body {
 }
 
 * {
-  scrollbar-color: #484F58 transparent;
+  scrollbar-color: var(--scrollbar-thumb-color) transparent;
   scrollbar-width: thin;
 }
 
@@ -52,10 +68,113 @@ body {
 *::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 9999px;
-  background-color: #30363D;
+  background-color: var(--scrollbar-thumb-color);
   background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #484F58;
+  background-color: var(--scrollbar-thumb-hover-color);
+}
+
+:root[data-theme='light'] [class*="bg-[#010409]"],
+:root[data-theme='light'] [class*="bg-[#151C24]"],
+:root[data-theme='light'] [class*="bg-[#161B22]"],
+:root[data-theme='light'] [class*="bg-[#1C2128]"] {
+  background-color: var(--color-dark-panel) !important;
+}
+
+:root[data-theme='light'] [class*="bg-[#102A43]"],
+:root[data-theme='light'] [class*="bg-[#162A42]"],
+:root[data-theme='light'] [class*="bg-[#1C2A3A]"],
+:root[data-theme='light'] [class*="bg-[#1C2D41]"],
+:root[data-theme='light'] [class*="bg-[#1F6FEB]"] {
+  background-color: #DDF4FF !important;
+  color: #0969DA !important;
+}
+
+:root[data-theme='light'] [class*="bg-[#0D2818]"],
+:root[data-theme='light'] [class*="bg-[#10251B]"],
+:root[data-theme='light'] [class*="bg-[#12271F]"],
+:root[data-theme='light'] [class*="bg-[#123D25]"] {
+  background-color: #DAFBE1 !important;
+}
+
+:root[data-theme='light'] [class*="bg-[#2D1117]"],
+:root[data-theme='light'] [class*="bg-[#2D171B]"],
+:root[data-theme='light'] [class*="bg-[#3D2020]"] {
+  background-color: #FFEBE9 !important;
+}
+
+:root[data-theme='light'] [class*="bg-[#1C1731]"],
+:root[data-theme='light'] [class*="bg-[#20182F]"] {
+  background-color: #FBEFFF !important;
+}
+
+:root[data-theme='light'] [class*="bg-[#2D2412]"],
+:root[data-theme='light'] [class*="bg-[#302710]"],
+:root[data-theme='light'] [class*="bg-[#30291B]"],
+:root[data-theme='light'] [class*="bg-[#3B321B]"],
+:root[data-theme='light'] [class*="bg-[#3D2B0B]"] {
+  background-color: #FFF8C5 !important;
+}
+
+:root[data-theme='light'] [class*="text-[#484F58]"],
+:root[data-theme='light'] [class*="text-[#6E7681]"],
+:root[data-theme='light'] [class*="text-[#9DA7B3]"] {
+  color: var(--color-text-muted) !important;
+}
+
+:root[data-theme='light'] [class*="text-[#C9D1D9]"] {
+  color: var(--color-text-main) !important;
+}
+
+:root[data-theme='light'] [class*="text-[#3FB950]"] {
+  color: #1A7F37 !important;
+}
+
+:root[data-theme='light'] [class*="text-[#F85149]"],
+:root[data-theme='light'] [class*="text-[#FF7B72]"] {
+  color: #CF222E !important;
+}
+
+:root[data-theme='light'] [class*="text-[#D29922]"] {
+  color: #9A6700 !important;
+}
+
+:root[data-theme='light'] [class*="text-[#BC8CFF]"],
+:root[data-theme='light'] [class*="text-[#A371F7]"] {
+  color: #8250DF !important;
+}
+
+:root[data-theme='light'] [class*="border-[#484F58]"],
+:root[data-theme='light'] [class*="border-[#6E7681]"] {
+  border-color: var(--color-dark-border) !important;
+}
+
+:root[data-theme='light'] [class*="border-[#5A2929]"],
+:root[data-theme='light'] [class*="border-[#6B2929]"],
+:root[data-theme='light'] [class*="border-[#F85149]"] {
+  border-color: #CF222E !important;
+}
+
+:root[data-theme='light'] [class*="border-[#245B3A]"],
+:root[data-theme='light'] [class*="border-[#238636]"],
+:root[data-theme='light'] [class*="border-[#3FB950]"] {
+  border-color: #1A7F37 !important;
+}
+
+:root[data-theme='light'] [class*="border-[#49356D]"],
+:root[data-theme='light'] [class*="border-[#8957E5]"],
+:root[data-theme='light'] [class*="border-[#6E40C9]"] {
+  border-color: #8250DF !important;
+}
+
+:root[data-theme='light'] [class*="border-[#5A4520]"],
+:root[data-theme='light'] [class*="border-[#9E6A03]"],
+:root[data-theme='light'] [class*="border-[#D29922]"] {
+  border-color: #9A6700 !important;
+}
+
+:root[data-theme='light'] svg [fill="#0D1117"] {
+  fill: #FFFFFF;
 }
